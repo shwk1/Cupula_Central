@@ -277,9 +277,9 @@ impl AppState {
             cpu_hist: VecDeque::with_capacity(24),
             net_hist: VecDeque::with_capacity(24),
             clock_str: current_local_hms(),
-            star_xl: precompute_star_frames(25, 11, 36, 0.22),
-            star_hd: precompute_star_frames(15, 7, 36, 0.22),
-            star_md: precompute_star_frames(11, 5, 36, 0.22),
+            star_xl: precompute_star_frames(42, 18, 36, 0.16),
+            star_hd: precompute_star_frames(21, 7, 36, 0.16),
+            star_md: precompute_star_frames(13, 5, 36, 0.16),
             shell_cwd: std::env::current_dir().unwrap_or_else(|_| home_dir()),
             shell_input: String::new(),
             shell_history: Vec::new(),
@@ -2318,7 +2318,7 @@ fn render_intro_splash(
     let inner = frame_block.inner(root);
     f.render_widget(frame_block, root);
 
-    let use_xl = inner.width >= 34 && inner.height >= 18;
+    let use_xl = inner.width >= 48 && inner.height >= 26;
     let frames = if use_xl { &app.star_xl } else { &app.star_hd };
     let star_frame = &frames[app.frame_idx % frames.len()];
     let star_h = star_frame.len() as u16;
@@ -2335,7 +2335,7 @@ fn render_intro_splash(
         star_h.min(inner.height),
     );
     f.render_widget(
-        Paragraph::new(build_star_lines(star_frame, theme.primary, theme.primary, theme.accent)),
+        Paragraph::new(build_star_lines(star_frame, theme.primary, theme.fg, theme.accent)),
         star_rect,
     );
 
@@ -2442,7 +2442,7 @@ fn render_intro_transition(
         star_h.min(root.y + root.height - cur_y),
     );
     f.render_widget(
-        Paragraph::new(build_star_lines(star_left, theme.primary, theme.primary, theme.accent)),
+        Paragraph::new(build_star_lines(star_left, theme.primary, theme.fg, theme.accent)),
         left_rect,
     );
 
@@ -2459,7 +2459,7 @@ fn render_intro_transition(
             star_h.min(root.y + root.height - cur_y),
         );
         f.render_widget(
-            Paragraph::new(build_star_lines(star_right, theme.primary, theme.primary, theme.accent)),
+            Paragraph::new(build_star_lines(star_right, theme.primary, theme.fg, theme.accent)),
             right_rect,
         );
     }
@@ -2546,7 +2546,7 @@ fn build_star_lines<'a>(
             for cell in row {
                 let style = match cell.depth {
                     2 => Style::default().fg(front_col).add_modifier(Modifier::BOLD),
-                    1 => Style::default().fg(mid_col),
+                    1 => Style::default().fg(mid_col).add_modifier(Modifier::BOLD),
                     _ => Style::default().fg(back_col),
                 };
                 spans.push(Span::styled(cell.ch.to_string(), style));
@@ -2644,8 +2644,8 @@ fn render_header(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
 
         let (front_col, mid_col, back_col) = match alert {
             StarAlert::Critical => (theme.err, theme.warn, theme.accent),
-            StarAlert::Warn => (theme.warn, theme.primary, theme.accent),
-            StarAlert::Normal => (theme.primary, theme.primary, theme.accent),
+            StarAlert::Warn => (theme.warn, theme.fg, theme.accent),
+            StarAlert::Normal => (theme.primary, theme.fg, theme.accent),
         };
 
         f.render_widget(

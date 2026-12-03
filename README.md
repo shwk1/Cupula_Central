@@ -15,6 +15,9 @@ Diseñado como centro de mando instantáneo para **NixOS + KDE Plasma 6 Wayland 
 
 ## Capturas
 
+### Pantalla de Inicio (Splash 3D — Logo TempleOS Espada & Balanza)
+![Splash 3D con logo de TempleOS en Cúpula Central](docs/screenshots/splash.png)
+
 ### Menú Principal (Bento 2×2 + Mini Media Player + Oráculos)
 ![Menú principal de Cúpula Central](docs/screenshots/home.png)
 
