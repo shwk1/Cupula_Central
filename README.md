@@ -59,8 +59,9 @@ Diseñado como centro de mando instantáneo para **NixOS + KDE Plasma 6 Wayland 
 * **Notas Rápidas:** Bloc de notas persistente en `~/.local/share/cupula/notes.md`.
 
 ### Extras TempleOS
-* **Módulo nativo en HolyC (`holyc/cupula_temple.HC`) + REPL interactivo (`hcc`):** compilado y ejecutado en vivo vía JIT `x86_64` (`hcc -jit` y `hcc -repl` de `Jamesbarford/holyc-lang`), accesible desde **`[4] ACCIONES → Herramientas & Backups`** o la **Paleta (`/`)** buscando `holyc`.
-* **Oráculos bilingües alimentados por `RDTSC` (`GodFifo`, sin PRNG):**
+* **Motor nativo en HolyC (`holyc/god_oracle.HC`) enlazado en `cup`:** `build.rs` compila el `GodFifo` circular de TempleOS (`GodFifoInit`, `GodBitsIns`, `GodBits`, `GodPick`) a código máquina `x86_64` real con `hcc -c -fPIC` y lo enlaza estáticamente dentro de `cup` para impulsar **`F7` (Biblia)** y **`F8` (*Tractatus*)** exactamente como en TempleOS (sin PRNG, solo bits hardware `RDTSC`).
+* **Módulo JIT (`holyc/cupula_temple.HC`) + REPL interactivo (`hcc -repl`):** accesibles desde **`[4] ACCIONES → Herramientas & Backups`** o la **Paleta (`/`)** buscando `holyc`.
+* **Oráculos bilingües alimentados por `RDTSC` (`GodFifo` en HolyC, sin PRNG):**
   * `F7` / `Ctrl+F7`: Biblia bilingüe (Reina-Valera 1960 + KJV — 31,102 versículos).
   * `F8` / `Ctrl+F8`: Wittgenstein *Tractatus Logico-Philosophicus* (526 proposiciones ES + EN).
 

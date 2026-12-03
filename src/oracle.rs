@@ -1,12 +1,31 @@
+#[cfg(not(holyc_native))]
 use std::collections::VecDeque;
 use std::fs;
 use std::path::PathBuf;
+#[cfg(holyc_native)]
+use std::sync::Mutex;
 #[cfg(not(target_arch = "x86_64"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::catalog::home_dir;
 
+/// True when `holyc/god_oracle.HC` was compiled by `hcc` and statically linked into `cup`.
+pub const HOLYC_ORACLE_ACTIVE: bool = cfg!(holyc_native);
+
+#[cfg(not(holyc_native))]
 const GOD_FIFO_MAX_BITS: usize = 4096;
+
+#[cfg(holyc_native)]
+static HOLYC_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(holyc_native)]
+unsafe extern "C" {
+    fn GodFifoInit();
+    fn GodBitsIns(num_bits: i64, tsc: u64);
+    fn GodBits(num_bits: i64, fallback_tsc: u64) -> u64;
+    fn GodPick(range: u64, fallback_tsc: u64) -> u64;
+    fn GodFifoLen() -> u64;
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BilingualEntry {
@@ -75,7 +94,10 @@ pub fn read_tsc() -> u64 {
 }
 
 /// TempleOS-faithful `god.fifo` entropy collector fed by keyboard & mouse hardware timestamps.
+/// When compiled with `hcc`, all FIFO storage, bit harvesting (`GodBitsIns`), and extraction
+/// (`GodBits`/`GodPick`) run in native x86_64 machine code compiled from `holyc/god_oracle.HC`.
 pub struct GodFifo {
+    #[cfg(not(holyc_native))]
     bits: VecDeque<u8>,
 }
 
@@ -87,49 +109,102 @@ impl Default for GodFifo {
 
 impl GodFifo {
     pub fn new() -> Self {
-        let mut fifo = Self {
-            bits: VecDeque::with_capacity(256),
-        };
-        fifo.feed_event();
-        fifo
+        #[cfg(holyc_native)]
+        {
+            let _g = HOLYC_LOCK.lock().ok();
+            unsafe {
+                GodFifoInit();
+                GodBitsIns(4, read_tsc());
+            }
+            Self {}
+        }
+        #[cfg(not(holyc_native))]
+        {
+            let mut fifo = Self {
+                bits: VecDeque::with_capacity(256),
+            };
+            fifo.feed_event();
+            fifo
+        }
     }
 
     /// Equivalent to TempleOS `GodBitsIns`: harvests low volatile RDTSC bits on each input event.
     pub fn feed_event(&mut self) {
         let tsc = read_tsc();
-        // Mix lowest bits across byte boundaries to avoid constant TSC stride on some CPUs
-        let sample = tsc ^ (tsc >> 4) ^ (tsc >> 11);
-        for shift in 0..4 {
-            if self.bits.len() >= GOD_FIFO_MAX_BITS {
-                self.bits.pop_front();
+        #[cfg(holyc_native)]
+        {
+            let _g = HOLYC_LOCK.lock().ok();
+            unsafe {
+                GodBitsIns(4, tsc);
             }
-            self.bits.push_back(((sample >> shift) & 1) as u8);
+        }
+        #[cfg(not(holyc_native))]
+        {
+            let sample = tsc ^ (tsc >> 4) ^ (tsc >> 11);
+            for shift in 0..4 {
+                if self.bits.len() >= GOD_FIFO_MAX_BITS {
+                    self.bits.pop_front();
+                }
+                self.bits.push_back(((sample >> shift) & 1) as u8);
+            }
         }
     }
 
     /// Equivalent to TempleOS `GodBits(n)`: pops `n` bits from the FIFO, falling back to live RDTSC.
     pub fn god_bits(&mut self, n: usize) -> u64 {
         let count = n.min(64);
-        let mut out = 0u64;
-        for _ in 0..count {
-            let bit = match self.bits.pop_front() {
-                Some(b) => b as u64,
-                None => {
-                    let t = read_tsc();
-                    (t ^ (t >> 3) ^ (t >> 7)) & 1
-                }
-            };
-            out = (out << 1) | bit;
+        #[cfg(holyc_native)]
+        {
+            let _g = HOLYC_LOCK.lock().ok();
+            unsafe { GodBits(count as i64, read_tsc()) }
         }
-        out
+        #[cfg(not(holyc_native))]
+        {
+            let mut out = 0u64;
+            for _ in 0..count {
+                let bit = match self.bits.pop_front() {
+                    Some(b) => b as u64,
+                    None => {
+                        let t = read_tsc();
+                        (t ^ (t >> 3) ^ (t >> 7)) & 1
+                    }
+                };
+                out = (out << 1) | bit;
+            }
+            out
+        }
+    }
+
+    /// Picks an index in `[0, range)` using HolyC `GodPick` (`GodBits(32) % range`).
+    pub fn pick_index(&mut self, range: usize) -> usize {
+        if range == 0 {
+            return 0;
+        }
+        #[cfg(holyc_native)]
+        {
+            let _g = HOLYC_LOCK.lock().ok();
+            unsafe { GodPick(range as u64, read_tsc()) as usize }
+        }
+        #[cfg(not(holyc_native))]
+        {
+            (self.god_bits(32) as usize) % range
+        }
     }
 
     pub fn len(&self) -> usize {
-        self.bits.len()
+        #[cfg(holyc_native)]
+        {
+            let _g = HOLYC_LOCK.lock().ok();
+            unsafe { GodFifoLen() as usize }
+        }
+        #[cfg(not(holyc_native))]
+        {
+            self.bits.len()
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bits.is_empty()
+        self.len() == 0
     }
 }
 
@@ -226,7 +301,7 @@ impl Oracle {
 
     pub fn next_quote(&mut self, fifo: &mut GodFifo) -> BilingualEntry {
         self.ensure_loaded();
-        let idx = (fifo.god_bits(20) as usize) % self.entries.len();
+        let idx = fifo.pick_index(self.entries.len());
         self.entries[idx].clone()
     }
 
@@ -234,13 +309,13 @@ impl Oracle {
     pub fn next_word_pair(&mut self, fifo: &mut GodFifo) -> (String, String) {
         self.ensure_loaded();
         for _ in 0..8 {
-            let idx = (fifo.god_bits(20) as usize) % self.entries.len();
+            let idx = fifo.pick_index(self.entries.len());
             let v = &self.entries[idx];
             let es_words = clean_words(&v.text_es);
             let en_words = clean_words(&v.text_en);
             if !es_words.is_empty() && !en_words.is_empty() {
-                let wi_es = (fifo.god_bits(12) as usize) % es_words.len();
-                let wi_en = (fifo.god_bits(12) as usize) % en_words.len();
+                let wi_es = fifo.pick_index(es_words.len());
+                let wi_en = fifo.pick_index(en_words.len());
                 return (es_words[wi_es].clone(), en_words[wi_en].clone());
             }
         }

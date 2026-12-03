@@ -29,7 +29,7 @@ use crate::extras::{
     save_notes, toggle_mount_device,
 };
 use crate::nixos::{NIX_ACTIONS, NIXOS_DIR, NixAction, NixOsSnapshot, run_nix_action};
-use crate::oracle::{GodFifo, Oracle};
+use crate::oracle::{GodFifo, HOLYC_ORACLE_ACTIVE, Oracle};
 use crate::radar::{ProcessEntry, RadarSnapshot, format_rate_kbps, kill_process};
 use crate::scenes::{SceneDef, load_scenes, run_scene};
 use crate::shell::{
@@ -286,7 +286,11 @@ impl AppState {
             bible_oracle: Oracle::bible(),
             witt_oracle: Oracle::wittgenstein(),
             oracle_source: 0,
-            oracle_title: "✝ BIBLE (F7) & ∴ TRACTATUS (F8)".to_string(),
+            oracle_title: if HOLYC_ORACLE_ACTIVE {
+                "✝ BIBLE (F7) & ∴ TRACTATUS (F8) · HolyC".to_string()
+            } else {
+                "✝ BIBLE (F7) & ∴ TRACTATUS (F8)".to_string()
+            },
             oracle_modal_open: false,
             oracle_scroll: 0,
             god_words_es: Vec::new(),
