@@ -7,7 +7,7 @@ const BRAILLE_BITS: [[u32; 2]; 4] = [
     [0x40, 0x80],
 ];
 
-pub const STAR_MINI_FRAMES: &[char] = &['✶', '✴', '✦', '✧', '│', '✧', '✦', '✴'];
+pub const STAR_MINI_FRAMES: &[char] = &['◬', '▲', '△', '▲', '│', '▲', '△', '▲'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StarAlert {
@@ -49,26 +49,64 @@ pub fn compute_star_alert(gpu_temp_c: Option<f32>, has_failed_service: bool) -> 
     }
 }
 
-fn build_star_segments() -> Vec<(Vec3, Vec3)> {
-    let mut segs = Vec::with_capacity(24);
-    for (r, dz) in [(1.0_f64, 0.10_f64), (1.0, -0.10), (0.82, 0.0)] {
-        for offset in [-PI / 2.0, PI / 2.0] {
-            let pts: [Vec3; 3] = std::array::from_fn(|k| {
-                let a = offset + (k as f64) * 2.0 * PI / 3.0;
-                (r * a.cos(), r * a.sin(), dz)
-            });
-            for k in 0..3 {
-                segs.push((pts[k], pts[(k + 1) % 3]));
-            }
+/// Builds the 3D wireframe geometry of the iconic TempleOS temple logo:
+/// pediment (triangular roof), architrave, 4 classical columns (front & back), and 2-step base.
+fn build_temple_segments() -> Vec<(Vec3, Vec3)> {
+    let mut segs = Vec::with_capacity(96);
+
+    let add_box = |segs: &mut Vec<(Vec3, Vec3)>, xw: f64, y0: f64, y1: f64, zw: f64| {
+        for &z in &[zw, -zw] {
+            segs.push(((-xw, y0, z), (xw, y0, z)));
+            segs.push(((-xw, y1, z), (xw, y1, z)));
+            segs.push(((-xw, y0, z), (-xw, y1, z)));
+            segs.push(((xw, y0, z), (xw, y1, z)));
         }
-    }
-    for offset in [-PI / 2.0, PI / 2.0] {
-        for k in 0..3 {
-            let a = offset + (k as f64) * 2.0 * PI / 3.0;
-            let (x, y) = (a.cos(), a.sin());
-            segs.push(((x, y, 0.10), (x, y, -0.10)));
+        for &(x, y) in &[(-xw, y0), (xw, y0), (-xw, y1), (xw, y1)] {
+            segs.push(((x, y, zw), (x, y, -zw)));
         }
+    };
+
+    // 1. Pediment (triangular temple roof) — front & back + ridge/eaves depth
+    let rz = 0.30_f64;
+    let apex_y = -0.94_f64;
+    let eave_y = -0.44_f64;
+    let eave_x = 0.96_f64;
+    for &z in &[rz, -rz] {
+        segs.push(((0.0, apex_y, z), (-eave_x, eave_y, z)));
+        segs.push(((0.0, apex_y, z), (eave_x, eave_y, z)));
+        segs.push(((-eave_x, eave_y, z), (eave_x, eave_y, z)));
+        // Inner pediment tympanum triangle for crisp classical detail
+        segs.push(((0.0, -0.78, z), (-0.62, -0.50, z)));
+        segs.push(((0.0, -0.78, z), (0.62, -0.50, z)));
+        segs.push(((-0.62, -0.50, z), (0.62, -0.50, z)));
     }
+    segs.push(((0.0, apex_y, rz), (0.0, apex_y, -rz)));
+    segs.push(((-eave_x, eave_y, rz), (-eave_x, eave_y, -rz)));
+    segs.push(((eave_x, eave_y, rz), (eave_x, eave_y, -rz)));
+
+    // 2. Architrave beam directly below the pediment
+    add_box(&mut segs, 0.88, -0.44, -0.32, 0.28);
+
+    // 3. Four classical columns (front & back rows for rich 3D parallax)
+    let col_xs = [-0.66_f64, -0.22, 0.22, 0.66];
+    let col_top = -0.32_f64;
+    let col_bot = 0.62_f64;
+    for &cx in &col_xs {
+        // Front facade double-fluted shafts + capital/base
+        let zf = 0.24_f64;
+        segs.push(((cx - 0.04, col_top, zf), (cx - 0.04, col_bot, zf)));
+        segs.push(((cx + 0.04, col_top, zf), (cx + 0.04, col_bot, zf)));
+        segs.push(((cx - 0.08, col_top + 0.03, zf), (cx + 0.08, col_top + 0.03, zf)));
+        segs.push(((cx - 0.08, col_bot - 0.03, zf), (cx + 0.08, col_bot - 0.03, zf)));
+        // Back facade shafts
+        let zb = -0.24_f64;
+        segs.push(((cx, col_top, zb), (cx, col_bot, zb)));
+    }
+
+    // 4. Two-step classical base (stylobate)
+    add_box(&mut segs, 0.86, 0.62, 0.77, 0.32);
+    add_box(&mut segs, 0.98, 0.77, 0.93, 0.38);
+
     segs
 }
 
@@ -78,7 +116,7 @@ pub fn precompute_star_frames(
     num_frames: usize,
     tilt_x: f64,
 ) -> Vec<StarFrame> {
-    let segs = build_star_segments();
+    let segs = build_temple_segments();
     let pw = (w_cells * 2) as f64;
     let ph = (h_cells * 4) as f64;
     let (cx, sx) = (tilt_x.cos(), tilt_x.sin());
