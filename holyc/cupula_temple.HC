@@ -30,7 +30,7 @@ U0 ReadProcFile(U8 *path, SysReading *out) {
 }
 
 U0 DrawTempleStar() {
-  "\x1b[48;2;0;0;170m\x1b[1;38;2;255;255;85m";
+  "\x1b[48;2;0;170;170m\x1b[1;38;2;255;255;85m";
   "               /\\\n";
   "              /  \\\n";
   "        _____/____\\_____\n";
@@ -40,7 +40,7 @@ U0 DrawTempleStar() {
   "        /____\\____/____\\\n";
   "              \\  /\n";
   "               \\/\n";
-  "\x1b[0m\x1b[48;2;0;0;170m";
+  "\x1b[0m\x1b[48;2;0;170;170m";
 }
 
 // Tribute to TAD's GodWords (demo subset + xorshift; not the full TempleOS dictionary).
@@ -76,7 +76,7 @@ U0 PrintGodWords(U64 seed) {
 }
 
 U0 Main() {
-  "\x1b[48;2;0;0;170m\x1b[1;38;2;255;255;85m\n";
+  "\x1b[48;2;0;170;170m\x1b[1;38;2;255;255;85m\n";
   "  ╔══════════════════════════════════════════════════════════════╗\n";
   "  ║   CUPULA CENTRAL · NATIVE HOLYC MODULE (x86_64 JIT · hcc)   ║\n";
   "  ╚══════════════════════════════════════════════════════════════╝\n\n";

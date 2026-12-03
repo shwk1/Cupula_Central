@@ -14,8 +14,8 @@ pub struct Theme {
     pub fg: Color,
 }
 
-/// Fixed TempleOS logo VGA palette: royal blue (#0000AA), bright yellow (#FFFF55),
-/// light cyan (#55FFFF), pure white (#FFFFFF), and dark cyan selection (#00AAAA).
+/// Fixed TempleOS VGA cyan palette: classic VGA cyan (#00AAAA), bright yellow (#FFFF55),
+/// light cyan (#55FFFF), pure white (#FFFFFF), and royal blue selection (#0000AA).
 pub const TEMPLE_OS: Theme = Theme {
     name: "TempleOS",
     ok: Color::Rgb(85, 255, 85),
@@ -23,9 +23,9 @@ pub const TEMPLE_OS: Theme = Theme {
     primary: Color::Rgb(255, 255, 85),
     warn: Color::Rgb(255, 255, 85),
     accent: Color::Rgb(85, 255, 255),
-    muted: Color::Rgb(170, 170, 220),
-    highlight_bg: Color::Rgb(0, 170, 170),
-    bg: Color::Rgb(0, 0, 170),
+    muted: Color::Rgb(205, 255, 255),
+    highlight_bg: Color::Rgb(0, 0, 170),
+    bg: Color::Rgb(0, 170, 170),
     fg: Color::Rgb(255, 255, 255),
 };
 
@@ -36,7 +36,8 @@ mod tests {
     #[test]
     fn templeos_uses_vga_logo_palette() {
         assert_eq!(TEMPLE_OS.name, "TempleOS");
-        assert_eq!(TEMPLE_OS.bg, Color::Rgb(0, 0, 170));
+        assert_eq!(TEMPLE_OS.bg, Color::Rgb(0, 170, 170));
+        assert_eq!(TEMPLE_OS.highlight_bg, Color::Rgb(0, 0, 170));
         assert_eq!(TEMPLE_OS.primary, Color::Rgb(255, 255, 85));
         assert_eq!(TEMPLE_OS.accent, Color::Rgb(85, 255, 255));
         assert_eq!(TEMPLE_OS.fg, Color::Rgb(255, 255, 255));

@@ -1,6 +1,6 @@
 # Cúpula Central (`cup` / `CC`)
 
-**Panel de Control Global del PC (System Cockpit)** en terminal, escrito en **Rust** (`ratatui` + `crossterm`) con estética clásica **TempleOS VGA** (`#0000AA` azul real, bordes dobles dorados `#FFFF55`, acentos cyan `#55FFFF` y doble logo 3D de **TempleOS** —espada y balanza— en Braille reactivo a la carga del sistema).
+**Panel de Control Global del PC (System Cockpit)** en terminal, escrito en **Rust** (`ratatui` + `crossterm`) con estética clásica **TempleOS VGA** (`#00AAAA` azul real, bordes dobles dorados `#FFFF55`, acentos cyan `#55FFFF` y doble logo 3D de **TempleOS** —espada y balanza— en Braille reactivo a la carga del sistema).
 
 Diseñado como centro de mando instantáneo para **NixOS + KDE Plasma 6 Wayland + ASUS ROG Strix G16 (AMD Ryzen 9 + NVIDIA RTX)**, manteniendo un consumo mínimo:
 
@@ -85,7 +85,7 @@ cup --init-config # Generar plantilla ~/.config/cupula/config.toml
 ```
 
 ### Integración recomendada en KDE Plasma 6 (tecla física ROG M5)
-La aplicación está pensada para lanzarse en una ventana **Kitty sin bordes** (`132×38`, fondo `#0000AA`) vinculada a un atajo global (por ejemplo la tecla **M5 / `Launch (1)`** en portátiles ASUS ROG):
+La aplicación está pensada para lanzarse en una ventana **Kitty sin bordes** (`132×38`, fondo `#00AAAA`) vinculada a un atajo global (por ejemplo la tecla **M5 / `Launch (1)`** en portátiles ASUS ROG):
 
 ```bash
 kitty --class cupula-central \
@@ -93,7 +93,7 @@ kitty --class cupula-central \
   -o initial_window_width=132c \
   -o initial_window_height=38c \
   -o hide_window_decorations=yes \
-  -o background=#0000AA \
+  -o background=#00AAAA \
   -o window_padding_width=0 \
   ~/.local/bin/cup
 ```

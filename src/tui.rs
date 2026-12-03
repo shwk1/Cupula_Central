@@ -593,14 +593,14 @@ fn run_suspended_command(
         let sub_trimmed: String = sub.chars().take(inner_w).collect();
         let sub_pad = inner_w.saturating_sub(sub_trimmed.chars().count());
 
-        print!("\x1b[48;2;0;0;170m\x1b[38;2;255;255;255m\x1b[2J\x1b[H");
+        print!("\x1b[48;2;0;170;170m\x1b[38;2;255;255;255m\x1b[2J\x1b[H");
         println!("\x1b[1;38;2;255;255;85m╔{border}╗");
         println!("║{title}{}║", " ".repeat(title_pad));
         println!(
             "║\x1b[38;2;85;255;255m{sub_trimmed}{}\x1b[38;2;255;255;85m║",
             " ".repeat(sub_pad)
         );
-        println!("╚{border}╝\x1b[0m\x1b[48;2;0;0;170m\x1b[38;2;255;255;255m\n");
+        println!("╚{border}╝\x1b[0m\x1b[48;2;0;170;170m\x1b[38;2;255;255;255m\n");
         let _ = io::stdout().flush();
     }
 
@@ -614,11 +614,11 @@ fn run_suspended_command(
     if pause {
         if styled {
             if rc == 0 {
-                println!("\n\x1b[1;38;2;85;255;85m ✓ Finished cleanly (exit 0)\x1b[0m\x1b[48;2;0;0;170m");
+                println!("\n\x1b[1;38;2;85;255;85m ✓ Finished cleanly (exit 0)\x1b[0m\x1b[48;2;0;170;170m");
             } else {
-                println!("\n\x1b[1;38;2;255;85;85m ✗ Exited with code {rc}\x1b[0m\x1b[48;2;0;0;170m");
+                println!("\n\x1b[1;38;2;255;85;85m ✗ Exited with code {rc}\x1b[0m\x1b[48;2;0;170;170m");
             }
-            print!("\x1b[1;38;2;255;255;85m ▸ Press [Enter] to return to Cúpula Central...\x1b[0m\x1b[48;2;0;0;170m ");
+            print!("\x1b[1;38;2;255;255;85m ▸ Press [Enter] to return to Cúpula Central...\x1b[0m\x1b[48;2;0;170;170m ");
         } else {
             print!("\nPress Enter to return to Cúpula Central...");
         }
