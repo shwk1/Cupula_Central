@@ -539,6 +539,22 @@ pub const TOOLS: &[ToolAction] = &[
         note: "Encrypted home backup to /mnt/data & USB",
         confirm: true,
     },
+    ToolAction {
+        id: "holyc-temple",
+        name: "HolyC Temple Module",
+        icon: "✝",
+        summary: "Run holyc/cupula_temple.HC via hcc -jit",
+        note: "Native x86_64 JIT HolyC diagnostic & GodWords",
+        confirm: false,
+    },
+    ToolAction {
+        id: "holyc-repl",
+        name: "HolyC JIT REPL",
+        icon: "λ",
+        summary: "Interactive HolyC REPL (hcc -repl)",
+        note: "Live HolyC interpreter/JIT · Ctrl+D returns to CC",
+        confirm: false,
+    },
 ];
 
 pub const AI_STOP_ALL_IDS: &[&str] = &["comfyui", "gemma", "qwen", "ollama"];
@@ -640,7 +656,7 @@ mod tests {
         assert_eq!(services_in_section(SectionId::Ai).len(), 5);
         assert_eq!(services_in_section(SectionId::Dsh).len(), 3);
         assert_eq!(services_in_section(SectionId::Sys).len(), 3);
-        assert_eq!(TOOLS.len(), 4);
+        assert_eq!(TOOLS.len(), 6);
     }
 
     #[test]

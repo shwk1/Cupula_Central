@@ -3,7 +3,7 @@ use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
-use crate::catalog::{AI_STOP_ALL_IDS, ServiceDef, ServiceKind, ToolAction, bin_dir, get_service, state_dir};
+use crate::catalog::{AI_STOP_ALL_IDS, ServiceDef, ServiceKind, ToolAction, bin_dir, get_service, home_dir, state_dir};
 use crate::status::{ServiceState, daemon_log_file, daemon_pid_file, get_service_status, read_daemon_pid};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +284,50 @@ pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>
                 ActionFeedback::ok("Restic backup completed.")
             } else {
                 ActionFeedback::err(format!("Backup exited with code {rc}."))
+            }
+        }
+        "holyc-temple" => {
+            let hcc = bin_dir().join("hcc");
+            let hcc_cmd = if hcc.exists() {
+                hcc.to_string_lossy().into_owned()
+            } else {
+                "hcc".to_string()
+            };
+            let candidates = [
+                home_dir().join("Documents/Cupula_Central/holyc/cupula_temple.HC"),
+                std::path::PathBuf::from("holyc/cupula_temple.HC"),
+            ];
+            let Some(script) = candidates.into_iter().find(|p| p.exists()) else {
+                return ActionFeedback::err("Not found: holyc/cupula_temple.HC");
+            };
+            let s = script.to_string_lossy().into_owned();
+            let rc = run_interactive(
+                &[&hcc_cmd, "-jit", &s],
+                true,
+                "Running native HolyC module (hcc -jit · x86_64):",
+            );
+            if rc == 0 {
+                ActionFeedback::ok("HolyC module executed via x86_64 JIT.")
+            } else {
+                ActionFeedback::err(format!("hcc -jit exited with code {rc}."))
+            }
+        }
+        "holyc-repl" => {
+            let hcc = bin_dir().join("hcc");
+            let hcc_cmd = if hcc.exists() {
+                hcc.to_string_lossy().into_owned()
+            } else {
+                "hcc".to_string()
+            };
+            let rc = run_interactive(
+                &[&hcc_cmd, "-repl"],
+                false,
+                "HolyC Interactive JIT REPL (hcc -repl) · Try: \"Hello God\\n\"; · Ctrl+D to return:",
+            );
+            if rc == 0 {
+                ActionFeedback::ok("Returned from HolyC REPL.")
+            } else {
+                ActionFeedback::err(format!("hcc -repl exited with code {rc}."))
             }
         }
         other => ActionFeedback::err(format!("Unknown tool: {other}")),
