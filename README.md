@@ -36,7 +36,7 @@ Diseñado como centro de mando instantáneo para **NixOS + KDE Plasma 6 Wayland 
 
 ### `[1]` SISTEMA
 * **CPU & Energía ROG:** Perfil ASUS (`Quiet` / `Balanced` / `Performance`), límite de carga de batería (`60%` / `80%` / `100%`), límite de frecuencia máxima de CPU (`±0.2 GHz`), Turbo Boost, Governor (`performance` / `powersave`), restauración por defecto, medidor de batería/GPU watts, sensores térmicos y RPM de ventiladores ROG (`hwmon`).
-* **Teclado ROG (Aura):** Brillo de LEDs del teclado y efectos hardware ROG Aura RGB (`static`, `breathe`, `rainbow-cycle`, `rainbow-wave`, `stars`, `rain`, `pulse`, `ripple`) vía `asusctl`.
+* **ROG G614 Control (`rog-g614d`):** Módulo nativo de 3 pestañas vía `/run/rog-g614d.sock` (sin `sudo`): **Aura RGB & 8 LEDs TrueColor** (brillo HID `0x5a`, sliders R/G/B en vivo y 3 presets compartidos en `~/.config/rog-g614/rgb_presets.json`), **Potencia Armoury & GPU MUX** (`CPU PL1/PL2`, `GPU TGP`, `Dynamic Boost`, `Temp Target`, `Panel Overdrive`, `Boot Sound`, `MUX`), y **Curvas de Ventilador** (`CPU`/`GPU`/`MID` con gráfica Braille en vivo + `Auto EC`).
 * **NixOS Manager:** Acciones directas sobre `~/nixos-config` (`nh os switch`, `test`, `boot`, `nix flake update`, `nh clean`, `nix store optimise`, `git status`), lista de generaciones y acceso directo en la terminal integrada.
 * **System Radar:** Uso de discos (`/` y `/mnt/data`), tráfico de red en vivo (`↓/↑` desde `/proc/net/dev`) y procesos con mayor consumo de VRAM/RAM con terminación segura (`SIGTERM` bajo confirmación `[y/N]`).
 * **Puertos & Tailscale:** Puertos TCP en escucha (`ss -tln`) y estado de pares en la malla Tailscale.
@@ -131,7 +131,7 @@ El proyecto expone tanto el binario `cup` como la librería `cupula_central`:
 * `src/nixos.rs` — Integración con `~/nixos-config`, `nh` y generaciones.
 * `src/oracle.rs` — `GodFifo` (`x86_64::_rdtsc()`) y oráculos bilingües.
 * `src/radar.rs` — Discos, tráfico de red, puertos TCP, Tailscale y procesos VRAM/RAM.
-* `src/scenes.rs` — Escenas de 1 tecla.
+* `src/rog_g614.rs` — Cliente nativo de `/run/rog-g614d.sock`, Armoury Power/MUX, 8 LEDs TrueColor, presets compartidos y gráfica Braille de curvas fan.
 * `src/shell.rs` — Terminal integrada con streaming y `!cmd`.
 * `src/star.rs` — Logo 3D de TempleOS (espada y balanza) en Braille reactivo e intro animada.
 * `src/system.rs` — ASUS ROG (`asusctl`), AMD CPU, PipeWire, brillo, `kscreen-doctor`, Wi-Fi, Bluetooth y Tailscale.

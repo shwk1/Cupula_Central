@@ -31,6 +31,10 @@ use crate::extras::{
 use crate::nixos::{NIX_ACTIONS, NIXOS_DIR, NixAction, NixOsSnapshot, run_nix_action};
 use crate::oracle::{GodFifo, HOLYC_ORACLE_ACTIVE, Oracle, OracleError};
 use crate::radar::{ProcessEntry, RadarSnapshot, format_rate_kbps, kill_process};
+use crate::rog_g614::{
+    AuraTarget, ROG_AURA_MODES, ROG_AURA_SPEEDS, ROG_AURA_ZONES, ROG_FAN_CHANNELS,
+    ROG_QUICK_COLORS, RogControlState, RogTab, render_fan_curve_braille, send_daemon_cmd,
+};
 use crate::scenes::{SceneDef, load_scenes, run_scene};
 use crate::shell::{
     RunningCommand, ShellEvent, ShellLine, ShellLineKind, format_short_cwd, resolve_cd_target,
@@ -41,10 +45,9 @@ use crate::star::{
 };
 use crate::status::{ServiceState, ServiceStatus};
 use crate::system::{
-    AURA_EFFECTS, DesktopSnapshot, HardwareSnapshot, KBD_BRIGHTNESS_LEVELS, adjust_brightness,
-    adjust_volume, cycle_asus_profile, cycle_audio_sink, cycle_charge_limit, cycle_display_refresh,
-    reset_cpu_defaults, set_asus_profile, set_aura_effect, set_charge_limit, set_cpu_boost,
-    set_cpu_governor, set_cpu_max_freq_mhz, step_aura_effect, step_kbd_brightness,
+    DesktopSnapshot, HardwareSnapshot, adjust_brightness, adjust_volume, cycle_asus_profile,
+    cycle_audio_sink, cycle_charge_limit, cycle_display_refresh, reset_cpu_defaults,
+    set_asus_profile, set_charge_limit, set_cpu_boost, set_cpu_governor, set_cpu_max_freq_mhz,
     toggle_bluetooth, toggle_bt_device, toggle_mute, toggle_tailscale, toggle_wifi,
 };
 use crate::systemd_explorer::{SystemdUnit, fetch_unit_logs, restart_systemd_unit};
@@ -175,6 +178,7 @@ struct AppState {
     gpu: Option<GpuStats>,
     sys_stats: SysStats,
     hardware: HardwareSnapshot,
+    rog: RogControlState,
     desktop: DesktopSnapshot,
     radar: RadarSnapshot,
     nixos: NixOsSnapshot,
@@ -262,6 +266,7 @@ impl AppState {
                 load_1m: 0.0,
             },
             hardware: HardwareSnapshot::default(),
+            rog: RogControlState::new(),
             desktop: DesktopSnapshot::default(),
             radar: RadarSnapshot::default(),
             nixos: NixOsSnapshot::default(),
@@ -713,6 +718,13 @@ fn run_event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::
         if cmd_finished {
             app.shell_running = None;
             worker.request_refresh();
+        }
+
+        if let Some(res) = app.rog.flush_live_rgb_if_due() {
+            app.feedback = match res {
+                Ok(msg) => ActionFeedback::ok(if msg.is_empty() { "RGB actualizado.".into() } else { msg }),
+                Err(err) => ActionFeedback::err(err),
+            };
         }
 
         if last_clock.elapsed() >= Duration::from_secs(1) {
@@ -1428,7 +1440,12 @@ fn handle_key(
             }
         }
         View::Sub(SubTopicId::RogKeyboard) => {
-            let total = 2 + AURA_EFFECTS.len(); // 0: Kbd LEDs, 1: Aura Cycle, 2..: Direct Aura FX
+            let fast = modifiers.contains(KeyModifiers::SHIFT);
+            let total = match app.rog.tab {
+                RogTab::Aura => 10,
+                RogTab::Power => app.rog.sliders.len() + 3,
+                RogTab::Fans => 8,
+            };
             match code {
                 KeyCode::Esc | KeyCode::Backspace => {
                     app.go_view(View::Domain(DomainId::System), false);
@@ -1439,51 +1456,240 @@ fn handle_key(
                     app.go_view(View::Home, false);
                     app.feedback = ActionFeedback::info("Main Menu.");
                 }
+                KeyCode::Tab => {
+                    app.rog.tab = app.rog.tab.next();
+                    app.item_idx = 0;
+                    app.rog.refresh_sysfs();
+                }
+                KeyCode::BackTab => {
+                    app.rog.tab = app.rog.tab.prev();
+                    app.item_idx = 0;
+                    app.rog.refresh_sysfs();
+                }
+                KeyCode::F(1) => {
+                    app.rog.tab = RogTab::Aura;
+                    app.item_idx = 0;
+                }
+                KeyCode::F(2) => {
+                    app.rog.tab = RogTab::Power;
+                    app.item_idx = 0;
+                    app.rog.refresh_sysfs();
+                }
+                KeyCode::F(3) => {
+                    app.rog.tab = RogTab::Fans;
+                    app.item_idx = 0;
+                    app.rog.reload_fan_curve();
+                }
+                KeyCode::Char('1') => {
+                    app.feedback = set_asus_profile("Quiet");
+                    worker.request_refresh();
+                }
+                KeyCode::Char('2') => {
+                    app.feedback = set_asus_profile("Balanced");
+                    worker.request_refresh();
+                }
+                KeyCode::Char('3') => {
+                    app.feedback = set_asus_profile("Performance");
+                    worker.request_refresh();
+                }
                 KeyCode::Up | KeyCode::Char('k') => {
                     app.item_idx = (app.item_idx + total - 1) % total;
                 }
                 KeyCode::Down | KeyCode::Char('j') => {
                     app.item_idx = (app.item_idx + 1) % total;
                 }
-                KeyCode::Left | KeyCode::Char('h') => match app.item_idx {
-                    0 => {
-                        app.feedback = step_kbd_brightness(false);
-                        worker.request_refresh();
+                KeyCode::Left | KeyCode::Char('h') | KeyCode::Right | KeyCode::Char('l') => {
+                    let dir: i32 = if matches!(code, KeyCode::Right | KeyCode::Char('l')) { 1 } else { -1 };
+                    match app.rog.tab {
+                        RogTab::Aura => {
+                            let rgb_step: i32 = if fast { 16 } else { 5 };
+                            match app.item_idx {
+                                0 => {
+                                    let next = (app.rog.kbd_brightness as i32 + dir).clamp(0, 3) as u8;
+                                    app.rog.kbd_brightness = next;
+                                    app.feedback = match send_daemon_cmd(&format!("aura brightness {next}")) {
+                                        Ok(m) => ActionFeedback::ok(m),
+                                        Err(e) => ActionFeedback::err(e),
+                                    };
+                                }
+                                1 => {
+                                    let cur: i32 = match app.rog.aura_target {
+                                        AuraTarget::Global => 0,
+                                        AuraTarget::Led(i) => (i as i32) + 1,
+                                    };
+                                    let next = (cur + dir).rem_euclid(9);
+                                    app.rog.aura_target = if next == 0 {
+                                        AuraTarget::Global
+                                    } else {
+                                        AuraTarget::Led((next - 1) as usize)
+                                    };
+                                }
+                                2..=4 => {
+                                    let ch = app.item_idx - 2;
+                                    let rgb = app.rog.current_rgb_mut();
+                                    rgb[ch] = (rgb[ch] as i32 + dir * rgb_step).clamp(0, 255) as u8;
+                                    app.rog.schedule_live_rgb();
+                                }
+                                5 => {
+                                    let n = ROG_AURA_MODES.len() as i32;
+                                    app.rog.mode_idx = (app.rog.mode_idx as i32 + dir).rem_euclid(n) as usize;
+                                    app.rog.aura_target = AuraTarget::Global;
+                                    app.rog.schedule_live_rgb();
+                                }
+                                6 => {
+                                    let n = ROG_AURA_SPEEDS.len() as i32;
+                                    app.rog.speed_idx = (app.rog.speed_idx as i32 + dir).rem_euclid(n) as usize;
+                                    app.rog.aura_target = AuraTarget::Global;
+                                    app.rog.schedule_live_rgb();
+                                }
+                                7 => {
+                                    let n = ROG_AURA_ZONES.len() as i32;
+                                    app.rog.zone_idx = (app.rog.zone_idx as i32 + dir).rem_euclid(n) as usize;
+                                    app.rog.aura_target = AuraTarget::Global;
+                                    app.rog.schedule_live_rgb();
+                                }
+                                8 => {
+                                    let n = ROG_QUICK_COLORS.len() as i32;
+                                    app.rog.quick_color_idx = (app.rog.quick_color_idx as i32 + dir).rem_euclid(n) as usize;
+                                    *app.rog.current_rgb_mut() = ROG_QUICK_COLORS[app.rog.quick_color_idx].1;
+                                    app.rog.schedule_live_rgb();
+                                }
+                                9 => {
+                                    app.rog.preset_slot_idx = (app.rog.preset_slot_idx as i32 + dir).rem_euclid(3) as usize;
+                                }
+                                _ => {}
+                            }
+                        }
+                        RogTab::Power => {
+                            let n_sl = app.rog.sliders.len();
+                            if app.item_idx < n_sl {
+                                let sl = &mut app.rog.sliders[app.item_idx];
+                                let delta = dir * sl.step * if fast { 2 } else { 1 };
+                                sl.value = (sl.value + delta).clamp(sl.min, sl.max);
+                                let cmd = format!("power set {} {}", sl.attr, sl.value);
+                                app.feedback = match send_daemon_cmd(&cmd) {
+                                    Ok(m) => ActionFeedback::ok(m),
+                                    Err(e) => ActionFeedback::err(e),
+                                };
+                            } else if app.item_idx == n_sl {
+                                app.rog.panel_overdrive = !app.rog.panel_overdrive;
+                                let v = if app.rog.panel_overdrive { 1 } else { 0 };
+                                app.feedback = match send_daemon_cmd(&format!("power set panel_overdrive {v}")) {
+                                    Ok(m) => ActionFeedback::ok(m),
+                                    Err(e) => ActionFeedback::err(e),
+                                };
+                            } else if app.item_idx == n_sl + 1 {
+                                app.rog.boot_sound = !app.rog.boot_sound;
+                                let v = if app.rog.boot_sound { 1 } else { 0 };
+                                app.feedback = match send_daemon_cmd(&format!("power set boot_sound {v}")) {
+                                    Ok(m) => ActionFeedback::ok(m),
+                                    Err(e) => ActionFeedback::err(e),
+                                };
+                            } else if app.item_idx == n_sl + 2 {
+                                app.rog.gpu_mux_hybrid = !app.rog.gpu_mux_hybrid;
+                                let mode = if app.rog.gpu_mux_hybrid { "hybrid" } else { "dedicated" };
+                                app.feedback = match send_daemon_cmd(&format!("mux set {mode}")) {
+                                    Ok(m) => ActionFeedback::ok(m),
+                                    Err(e) => ActionFeedback::err(e),
+                                };
+                                app.rog.refresh_sysfs();
+                            }
+                        }
+                        RogTab::Fans => {
+                            let idx = app.item_idx.min(7);
+                            let step: i32 = if fast { 10 } else { 5 };
+                            let pct = (app.rog.fan_points[idx].1 as i32 + dir * step).clamp(0, 100) as u8;
+                            app.rog.fan_points[idx].1 = pct;
+                        }
                     }
-                    1 => {
-                        app.feedback = step_aura_effect(false);
-                        worker.request_refresh();
+                }
+                KeyCode::Char('s') | KeyCode::Char('S') if app.rog.tab == RogTab::Aura => {
+                    let slot = app.rog.preset_slot_idx;
+                    app.feedback = match app.rog.save_preset(slot) {
+                        Ok(m) => ActionFeedback::ok(m),
+                        Err(e) => ActionFeedback::err(e),
+                    };
+                }
+                KeyCode::Char('w') | KeyCode::Char('W') if app.rog.tab == RogTab::Aura => {
+                    app.rog.last_rgb_kind = "leds8".into();
+                    let cmd = app.rog.leds_cmd();
+                    app.feedback = match send_daemon_cmd(&cmd) {
+                        Ok(m) => ActionFeedback::ok(m),
+                        Err(e) => ActionFeedback::err(e),
+                    };
+                }
+                KeyCode::Char('f') | KeyCode::Char('F') if app.rog.tab == RogTab::Fans => {
+                    app.rog.fan_channel_idx = (app.rog.fan_channel_idx + 1) % ROG_FAN_CHANNELS.len();
+                    app.rog.reload_fan_curve();
+                }
+                KeyCode::Char('a') | KeyCode::Char('A') if app.rog.tab == RogTab::Fans => {
+                    app.feedback = match send_daemon_cmd("fan auto") {
+                        Ok(m) => ActionFeedback::ok(m),
+                        Err(e) => ActionFeedback::err(e),
+                    };
+                    app.rog.reload_fan_curve();
+                    worker.request_refresh();
+                }
+                KeyCode::Enter | KeyCode::Char(' ') => match app.rog.tab {
+                    RogTab::Aura => {
+                        if app.item_idx == 9 {
+                            let slot = app.rog.preset_slot_idx;
+                            app.feedback = match app.rog.load_preset(slot) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                        } else {
+                            let cmd = match app.rog.aura_target {
+                                AuraTarget::Global => app.rog.aura_cmd(),
+                                AuraTarget::Led(_) => app.rog.leds_cmd(),
+                            };
+                            app.feedback = match send_daemon_cmd(&cmd) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                        }
                     }
-                    _ => {
-                        app.go_view(View::Domain(DomainId::System), false);
-                        app.item_idx = 1;
-                        app.feedback = ActionFeedback::info("Domain: SISTEMA.");
+                    RogTab::Power => {
+                        let n_sl = app.rog.sliders.len();
+                        if app.item_idx < n_sl {
+                            let sl = &app.rog.sliders[app.item_idx];
+                            app.feedback = match send_daemon_cmd(&format!("power set {} {}", sl.attr, sl.value)) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                        } else if app.item_idx == n_sl {
+                            app.rog.panel_overdrive = !app.rog.panel_overdrive;
+                            let v = if app.rog.panel_overdrive { 1 } else { 0 };
+                            app.feedback = match send_daemon_cmd(&format!("power set panel_overdrive {v}")) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                        } else if app.item_idx == n_sl + 1 {
+                            app.rog.boot_sound = !app.rog.boot_sound;
+                            let v = if app.rog.boot_sound { 1 } else { 0 };
+                            app.feedback = match send_daemon_cmd(&format!("power set boot_sound {v}")) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                        } else if app.item_idx == n_sl + 2 {
+                            app.rog.gpu_mux_hybrid = !app.rog.gpu_mux_hybrid;
+                            let mode = if app.rog.gpu_mux_hybrid { "hybrid" } else { "dedicated" };
+                            app.feedback = match send_daemon_cmd(&format!("mux set {mode}")) {
+                                Ok(m) => ActionFeedback::ok(m),
+                                Err(e) => ActionFeedback::err(e),
+                            };
+                            app.rog.refresh_sysfs();
+                        }
+                    }
+                    RogTab::Fans => {
+                        let cmd = app.rog.fan_curve_cmd();
+                        app.feedback = match send_daemon_cmd(&cmd) {
+                            Ok(m) => ActionFeedback::ok(m),
+                            Err(e) => ActionFeedback::err(e),
+                        };
+                        worker.request_refresh();
                     }
                 },
-                KeyCode::Right | KeyCode::Char('l') => {
-                    app.feedback = match app.item_idx {
-                        0 => step_kbd_brightness(true),
-                        1 => step_aura_effect(true),
-                        idx if idx >= 2 => AURA_EFFECTS
-                            .get(idx - 2)
-                            .map(|fx| set_aura_effect(fx))
-                            .unwrap_or_else(|| ActionFeedback::info("No Aura effect.")),
-                        _ => ActionFeedback::info("No action."),
-                    };
-                    worker.request_refresh();
-                }
-                KeyCode::Enter | KeyCode::Char(' ') => {
-                    app.feedback = match app.item_idx {
-                        0 => step_kbd_brightness(true),
-                        1 => step_aura_effect(true),
-                        idx if idx >= 2 => AURA_EFFECTS
-                            .get(idx - 2)
-                            .map(|fx| set_aura_effect(fx))
-                            .unwrap_or_else(|| ActionFeedback::info("No Aura effect.")),
-                        _ => ActionFeedback::info("No action."),
-                    };
-                    worker.request_refresh();
-                }
                 _ => {}
             }
         }
@@ -3624,7 +3830,7 @@ fn render_hardware_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
         .to_string();
     let rows_data = [
         ("ASUS Power Profile", format!("◀ {prof} ▶"), "Quiet / Balanced / Performance"),
-        ("Battery Charge Limit", format!("◀ {lim} ▶"), "60% / 80% / 100% (asusctl)"),
+        ("Battery Charge Limit", format!("◀ {lim} ▶"), "60% / 80% / 100% (rogctl)"),
         ("CPU Max Frequency", format!("◀ {cpu_freq} ▶"), "←/→ ±0.2 GHz · Enter max (sudo)"),
         ("CPU Boost (Turbo)", format!("◀ {cpu_boost} ▶"), "Enter/←/→ toggle (sudo)"),
         ("CPU Governor", format!("◀ {cpu_gov} ▶"), "performance / powersave (sudo)"),
@@ -3723,112 +3929,345 @@ fn render_hardware_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
 
 fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState) {
     let theme = app.theme();
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(60), Constraint::Length(1), Constraint::Percentage(40)])
+    let vchunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
         .split(area);
 
-    let ctrl_block = Block::default()
+    // Top tab bar + daemon status
+    let daemon_badge = if app.rog.daemon_online {
+        Span::styled(" ● rog-g614d ONLINE ", Style::default().fg(theme.ok).add_modifier(Modifier::BOLD))
+    } else {
+        Span::styled(" ○ rog-g614d OFFLINE ", Style::default().fg(theme.err).add_modifier(Modifier::BOLD))
+    };
+    let tab_block = Block::default()
         .borders(Borders::ALL)
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ⌨ TECLADO ROG (AURA RGB & LEDS) ",
+            " ⌨ ROG G614 CONTROL (G614PR) ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
-        .title_top(
-            Line::from(Span::styled(
-                " ←/→/Enter: apply · Esc: back ",
-                Style::default().fg(theme.muted),
-            ))
-            .right_aligned(),
-        );
-    let inner = ctrl_block.inner(cols[0]);
-    f.render_widget(ctrl_block, cols[0]);
+        .title_top(Line::from(daemon_badge).right_aligned());
+    let tab_inner = tab_block.inner(vchunks[0]);
+    f.render_widget(tab_block, vchunks[0]);
 
-    let mut rows: Vec<(String, String, String)> = vec![
-        (
-            "Keyboard LEDs".into(),
-            "◀ prev / next ▶".into(),
-            "←/→/Enter brightness (asusctl)".into(),
-        ),
-        (
-            "Aura Mode Cycle".into(),
-            "◀ prev / next ▶".into(),
-            "←/→/Enter step hardware FX".into(),
-        ),
+    let tabs = [
+        (RogTab::Aura, "[F1] Aura & 8 LEDs"),
+        (RogTab::Power, "[F2] Potencia & MUX"),
+        (RogTab::Fans, "[F3] Curvas Fan"),
     ];
-    for fx in AURA_EFFECTS {
-        rows.push((
-            format!("Aura · {fx}"),
-            "Enter apply".into(),
-            format!("asusctl aura effect {fx}"),
-        ));
-    }
-
-    let mut lines = vec![Line::raw("")];
-    for (idx, (label, val, hint)) in rows.iter().enumerate() {
-        let is_sel = idx == app.item_idx;
-        let row_y = inner.y + 1 + idx as u16;
-        if row_y < inner.y + inner.height {
-            app.hits.list_rows.push((Rect::new(inner.x, row_y, inner.width, 1), idx));
-        }
-        let base = if is_sel {
-            Style::default().bg(theme.highlight_bg)
+    let mut tab_spans = vec![Span::raw(" ")];
+    for (t, lbl) in tabs {
+        if t == app.rog.tab {
+            tab_spans.push(Span::styled(
+                format!(" ▸ {lbl} "),
+                Style::default()
+                    .bg(theme.highlight_bg)
+                    .fg(theme.primary)
+                    .add_modifier(Modifier::BOLD),
+            ));
         } else {
-            Style::default()
-        };
-        lines.push(Line::from(vec![
-            Span::styled(
-                if is_sel { " ▸ " } else { "   " },
-                base.fg(theme.accent).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!("{label:<22} "), base.add_modifier(Modifier::BOLD)),
-            Span::styled(format!("{val:<16} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
-            Span::styled(hint.as_str(), base.fg(theme.muted)),
-        ]));
+            tab_spans.push(Span::styled(format!("   {lbl} "), Style::default().fg(theme.muted)));
+        }
+        tab_spans.push(Span::raw("  "));
     }
-    f.render_widget(Paragraph::new(lines), inner);
+    let prof = app.hardware.asus_profile.as_deref().unwrap_or("—");
+    tab_spans.push(Span::styled(
+        format!("│  Perfil: {prof}  (1:Quiet · 2:Balanced · 3:Perf)"),
+        Style::default().fg(theme.accent),
+    ));
+    f.render_widget(Paragraph::new(Line::from(tab_spans)), tab_inner);
 
-    let info_block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(border_kind(theme, false))
-        .border_style(Style::default().fg(theme.accent))
-        .title(Span::styled(
-            " HARDWARE AURA INFO ",
-            Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
-        ));
-    let info_inner = info_block.inner(cols[2]);
-    f.render_widget(info_block, cols[2]);
-    let info_lines = vec![
-        Line::raw(""),
-        Line::from(vec![
-            Span::styled("   Device   ", Style::default().fg(theme.muted)),
-            Span::styled("ASUS ROG Strix G16", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
-        ]),
-        Line::from(vec![
-            Span::styled("   Driver   ", Style::default().fg(theme.muted)),
-            Span::styled("asusctl (asusd)", Style::default().fg(theme.ok)),
-        ]),
-        Line::from(vec![
-            Span::styled("   LEDs     ", Style::default().fg(theme.muted)),
-            Span::styled(KBD_BRIGHTNESS_LEVELS.join(" · "), Style::default()),
-        ]),
-        Line::from(vec![
-            Span::styled("   Effects  ", Style::default().fg(theme.muted)),
-            Span::styled(format!("{} presets", AURA_EFFECTS.len()), Style::default().fg(theme.accent)),
-        ]),
-        Line::raw(""),
-        Line::from(Span::styled(
-            "   Controls the physical keyboard backlight",
-            Style::default().fg(theme.muted),
-        )),
-        Line::from(Span::styled(
-            "   and ROG Aura RGB strip directly via asusd.",
-            Style::default().fg(theme.muted),
-        )),
-    ];
-    f.render_widget(Paragraph::new(info_lines), info_inner);
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(60), Constraint::Length(1), Constraint::Percentage(40)])
+        .split(vchunks[1]);
+
+    match app.rog.tab {
+        RogTab::Aura => {
+            let left_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.primary))
+                .title(Span::styled(
+                    " AURA HID 0x5a/0x5d & LAMPARRAY 0x59 ",
+                    Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
+                ))
+                .title_top(
+                    Line::from(Span::styled(
+                        " ←/→: adjust (Shift fast) · s: save · w: 8-LEDs ",
+                        Style::default().fg(theme.muted),
+                    ))
+                    .right_aligned(),
+                );
+            let inner = left_block.inner(cols[0]);
+            f.render_widget(left_block, cols[0]);
+
+            let target_str = match app.rog.aura_target {
+                AuraTarget::Global => "Global Aura (0x5d)".to_string(),
+                AuraTarget::Led(i) => format!("LED #{i} (LampArray 0x59)"),
+            };
+            let [r, g, b] = app.rog.current_rgb();
+            let qname = ROG_QUICK_COLORS[app.rog.quick_color_idx].0;
+            let slot = app.rog.preset_slot_idx;
+            let slot_state = match &app.rog.presets[slot] {
+                Some(p) => format!("Slot {} ({} {})", slot + 1, p.kind, p.color),
+                None => format!("Slot {} (vacío)", slot + 1),
+            };
+
+            let rows: [(&str, String, &str); 10] = [
+                ("Brillo Teclado", format!("◀ {}/3 ▶", app.rog.kbd_brightness), "HID 0x5a (0..3)"),
+                ("Target RGB", format!("◀ {target_str} ▶"), "Global o LED 0..7"),
+                ("Canal Rojo (R)", format!("{} {:>3}", make_bar(r as f64 / 255.0, 14), r), "←/→ (Shift ±16)"),
+                ("Canal Verde (G)", format!("{} {:>3}", make_bar(g as f64 / 255.0, 14), g), "←/→ (Shift ±16)"),
+                ("Canal Azul (B)", format!("{} {:>3}", make_bar(b as f64 / 255.0, 14), b), "←/→ (Shift ±16)"),
+                ("Modo Aura", format!("◀ {} ▶", ROG_AURA_MODES[app.rog.mode_idx]), "static/breathe/cycle/wave/pulse"),
+                ("Velocidad", format!("◀ {} ▶", ROG_AURA_SPEEDS[app.rog.speed_idx]), "low / med / high"),
+                ("Zona Aura", format!("◀ {} ▶", ROG_AURA_ZONES[app.rog.zone_idx]), "all / key1..4 / lightbar"),
+                ("Color Rápido", format!("◀ {qname} ▶"), "Aplica al target"),
+                ("Preset RGB", format!("◀ {slot_state} ▶"), "Enter load · [s] save"),
+            ];
+
+            let mut lines = vec![Line::raw("")];
+            for (idx, (label, val, hint)) in rows.iter().enumerate() {
+                let is_sel = idx == app.item_idx;
+                let row_y = inner.y + 1 + idx as u16;
+                if row_y < inner.y + inner.height {
+                    app.hits.list_rows.push((Rect::new(inner.x, row_y, inner.width, 1), idx));
+                }
+                let base = if is_sel {
+                    Style::default().bg(theme.highlight_bg)
+                } else {
+                    Style::default()
+                };
+                lines.push(Line::from(vec![
+                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{label:<17} "), base.add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{val:<26} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
+                    Span::styled(*hint, base.fg(theme.muted)),
+                ]));
+            }
+            f.render_widget(Paragraph::new(lines), inner);
+
+            // Right: Live TrueColor swatch + 8-LED strip preview + shared presets status
+            let info_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.accent))
+                .title(Span::styled(
+                    " LIVE TRUECOLOR & 8 LEDS ",
+                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                ));
+            let info_inner = info_block.inner(cols[2]);
+            f.render_widget(info_block, cols[2]);
+
+            let mut led_spans = vec![Span::raw("   ")];
+            for (i, &[lr, lg, lb]) in app.rog.led_rgb.iter().enumerate() {
+                let is_cur = app.rog.aura_target == AuraTarget::Led(i);
+                let marker = if is_cur { "██" } else { "▓▓" };
+                led_spans.push(Span::styled(marker, Style::default().fg(Color::Rgb(lr, lg, lb))));
+                led_spans.push(Span::raw(" "));
+            }
+            let mut r_lines = vec![
+                Line::raw(""),
+                Line::from(vec![
+                    Span::styled("   Color Activo  ", Style::default().fg(theme.muted)),
+                    Span::styled("██████", Style::default().fg(Color::Rgb(r, g, b))),
+                    Span::styled(format!("  #{r:02x}{g:02x}{b:02x}"), Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
+                ]),
+                Line::raw(""),
+                Line::from(Span::styled("   Tira 8 LEDs (LampArray 0x59):", Style::default().fg(theme.muted))),
+                Line::from(led_spans),
+                Line::from(Span::styled("    0  1  2  3  4  5  6  7", Style::default().fg(theme.muted))),
+                Line::raw(""),
+                Line::from(Span::styled("   Presets (~/.config/rog-g614/):", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD))),
+            ];
+            for (i, slot_opt) in app.rog.presets.iter().enumerate() {
+                let desc = match slot_opt {
+                    Some(p) => format!("{} · {} ({})", p.kind, p.color, p.mode),
+                    None => "(vacío)".to_string(),
+                };
+                r_lines.push(Line::from(vec![
+                    Span::styled(format!("   [{}] ", i + 1), Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(desc, Style::default()),
+                ]));
+            }
+            f.render_widget(Paragraph::new(r_lines), info_inner);
+        }
+        RogTab::Power => {
+            let left_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.primary))
+                .title(Span::styled(
+                    " ASUS ARMOURY POWER & GPU MUX ",
+                    Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
+                ))
+                .title_top(
+                    Line::from(Span::styled(
+                        " ←/→: change · Enter: apply/toggle ",
+                        Style::default().fg(theme.muted),
+                    ))
+                    .right_aligned(),
+                );
+            let inner = left_block.inner(cols[0]);
+            f.render_widget(left_block, cols[0]);
+
+            let mut lines = vec![Line::raw("")];
+            let n_sl = app.rog.sliders.len();
+            for (idx, sl) in app.rog.sliders.iter().enumerate() {
+                let is_sel = idx == app.item_idx;
+                let row_y = inner.y + 1 + idx as u16;
+                if row_y < inner.y + inner.height {
+                    app.hits.list_rows.push((Rect::new(inner.x, row_y, inner.width, 1), idx));
+                }
+                let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
+                let ratio = ((sl.value - sl.min) as f64 / (sl.max - sl.min).max(1) as f64).clamp(0.0, 1.0);
+                let val_str = format!("{} {:>3}{}", make_bar(ratio, 14), sl.value, sl.unit);
+                let bounds = format!("[{}..{}{}]", sl.min, sl.max, sl.unit);
+                lines.push(Line::from(vec![
+                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{:<18} ", sl.label), base.add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{val_str:<22} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
+                    Span::styled(bounds, base.fg(theme.muted)),
+                ]));
+            }
+            let toggles: [(&str, String, &str); 3] = [
+                ("Panel Overdrive", if app.rog.panel_overdrive { "● ON".into() } else { "○ OFF".into() }, "Reduce ghosting (3ms)"),
+                ("Boot Sound", if app.rog.boot_sound { "● ON".into() } else { "○ OFF".into() }, "Sonido POST ASUS"),
+                (
+                    "GPU MUX Mode",
+                    if app.rog.gpu_mux_hybrid { "◀ Hybrid (Optimus) ▶".into() } else { "◀ Dedicated (dGPU) ▶".into() },
+                    "Requiere reinicio",
+                ),
+            ];
+            for (off, (label, val, hint)) in toggles.iter().enumerate() {
+                let idx = n_sl + off;
+                let is_sel = idx == app.item_idx;
+                let row_y = inner.y + 1 + idx as u16;
+                if row_y < inner.y + inner.height {
+                    app.hits.list_rows.push((Rect::new(inner.x, row_y, inner.width, 1), idx));
+                }
+                let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
+                lines.push(Line::from(vec![
+                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{label:<18} "), base.add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{val:<22} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
+                    Span::styled(*hint, base.fg(theme.muted)),
+                ]));
+            }
+            f.render_widget(Paragraph::new(lines), inner);
+
+            let info_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.accent))
+                .title(Span::styled(
+                    " ARMOURY STATUS ",
+                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                ));
+            let info_inner = info_block.inner(cols[2]);
+            f.render_widget(info_block, cols[2]);
+            let mut r_lines = vec![
+                Line::raw(""),
+                Line::from(vec![
+                    Span::styled("   Socket   ", Style::default().fg(theme.muted)),
+                    Span::styled("/run/rog-g614d.sock", Style::default().fg(theme.primary)),
+                ]),
+                Line::from(vec![
+                    Span::styled("   Sin sudo ", Style::default().fg(theme.muted)),
+                    Span::styled("● Escritura vía daemon", Style::default().fg(theme.ok)),
+                ]),
+            ];
+            if app.rog.pending_reboot {
+                r_lines.push(Line::raw(""));
+                r_lines.push(Line::from(Span::styled(
+                    "   ⚠ CAMBIO PENDIENTE DE REINICIO (MUX)",
+                    Style::default().fg(theme.err).add_modifier(Modifier::BOLD),
+                )));
+            }
+            f.render_widget(Paragraph::new(r_lines), info_inner);
+        }
+        RogTab::Fans => {
+            let (ch_id, ch_label) = ROG_FAN_CHANNELS[app.rog.fan_channel_idx.min(2)];
+            let left_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.primary))
+                .title(Span::styled(
+                    format!(" CURVA VENTILADOR · {ch_label} ({ch_id}) "),
+                    Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
+                ))
+                .title_top(
+                    Line::from(Span::styled(
+                        " ←/→: ±5% · f: fan · Enter: aplicar · a: Auto ",
+                        Style::default().fg(theme.muted),
+                    ))
+                    .right_aligned(),
+                );
+            let inner = left_block.inner(cols[0]);
+            f.render_widget(left_block, cols[0]);
+
+            let mut lines = vec![Line::raw("")];
+            for (idx, &(temp, pct)) in app.rog.fan_points.iter().enumerate() {
+                let is_sel = idx == app.item_idx;
+                let row_y = inner.y + 1 + idx as u16;
+                if row_y < inner.y + inner.height {
+                    app.hits.list_rows.push((Rect::new(inner.x, row_y, inner.width, 1), idx));
+                }
+                let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
+                lines.push(Line::from(vec![
+                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("Punto {}  {:>3}°C   ", idx + 1, temp), base.add_modifier(Modifier::BOLD)),
+                    Span::styled(format!("{} {:>3}%", make_bar(pct as f64 / 100.0, 18), pct), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
+                ]));
+            }
+            f.render_widget(Paragraph::new(lines), inner);
+
+            // Right: Live Braille curve chart + real RPMs
+            let chart_block = Block::default()
+                .borders(Borders::ALL)
+                .border_type(border_kind(theme, false))
+                .border_style(Style::default().fg(theme.accent))
+                .title(Span::styled(
+                    " GRÁFICA BRAILLE & RPMS ",
+                    Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                ));
+            let c_inner = chart_block.inner(cols[2]);
+            f.render_widget(chart_block, cols[2]);
+
+            let cw = (c_inner.width as usize).saturating_sub(7).clamp(12, 34);
+            let chart = render_fan_curve_braille(&app.rog.fan_points, cw, 6);
+            let mut c_lines = vec![Line::raw("")];
+            for (i, row) in chart.iter().enumerate() {
+                let y_lbl = match i {
+                    0 => "100%",
+                    3 => " 50%",
+                    5 => "  0%",
+                    _ => "    ",
+                };
+                c_lines.push(Line::from(vec![
+                    Span::styled(format!(" {y_lbl} "), Style::default().fg(theme.muted)),
+                    Span::styled(row.clone(), Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
+                ]));
+            }
+            c_lines.push(Line::from(Span::styled(
+                format!("      25°C{}100°C", " ".repeat(cw.saturating_sub(9))),
+                Style::default().fg(theme.muted),
+            )));
+            if !app.hardware.fans.is_empty() {
+                c_lines.push(Line::raw(""));
+                for fan in &app.hardware.fans {
+                    c_lines.push(Line::from(vec![
+                        Span::styled(format!("   {:<9} ", fan.label), Style::default().fg(theme.accent)),
+                        Span::styled(format!("{:>4} RPM", fan.rpm), Style::default().fg(theme.fg).add_modifier(Modifier::BOLD)),
+                    ]));
+                }
+            }
+            f.render_widget(Paragraph::new(c_lines), c_inner);
+        }
+    }
 }
 
 fn render_album_art_lines(art: &AlbumArt, target_w: usize, target_h_rows: usize) -> Vec<Line<'static>> {
@@ -5226,12 +5665,21 @@ fn render_footer(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
             ("m", "Menu"),
             ("q", "Quit"),
         ],
-        View::Sub(SubTopicId::Hardware | SubTopicId::RogKeyboard) => &[
+        View::Sub(SubTopicId::Hardware) => &[
             ("←/→", "Change"),
             ("Enter", "Apply"),
             ("Esc", "Back"),
             ("m", "Menu"),
             ("q", "Quit"),
+        ],
+        View::Sub(SubTopicId::RogKeyboard) => &[
+            ("Tab/F1-F3", "Tabs"),
+            ("←/→", "Adjust"),
+            ("1/2/3", "Profile"),
+            ("s/w", "Preset/8LED"),
+            ("f/a", "Fan/Auto"),
+            ("Enter", "Apply"),
+            ("Esc", "Back"),
         ],
         View::Sub(SubTopicId::DesktopAudio) => &[
             ("←/→", "Vol/Sink"),

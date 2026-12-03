@@ -89,7 +89,7 @@ impl SubTopicId {
     pub fn title(self) -> &'static str {
         match self {
             SubTopicId::Hardware => "CPU & ENERGÍA ROG",
-            SubTopicId::RogKeyboard => "TECLADO ROG (AURA)",
+            SubTopicId::RogKeyboard => "ROG G614 CONTROL",
             SubTopicId::NixOs => "NIXOS MANAGER",
             SubTopicId::Radar => "SYSTEM RADAR",
             SubTopicId::PortsNet => "PUERTOS & TAILSCALE",
@@ -136,7 +136,7 @@ pub const DOMAINS: &[DomainDef] = &[
         key: '1',
         icon: "⚙",
         title: "SISTEMA",
-        line1: "CPU & ROG · Teclado Aura · NixOS",
+        line1: "CPU & ROG · G614 Control · NixOS",
         line2: "Radar · Puertos · Discos & USB",
     },
     DomainDef {
@@ -177,8 +177,8 @@ pub const SUBTOPICS: &[SubTopicDef] = &[
         id: SubTopicId::RogKeyboard,
         domain: DomainId::System,
         icon: "⌨",
-        name: "Teclado ROG (Aura)",
-        summary: "Keyboard LED brightness & physical ROG Aura RGB effects",
+        name: "ROG G614 Control",
+        summary: "Aura RGB & 8 LEDs, Armoury Power/MUX & Fan Curves (rog-g614d)",
     },
     SubTopicDef {
         id: SubTopicId::NixOs,
@@ -504,6 +504,20 @@ pub const SERVICES: &[ServiceDef] = &[
         pkill_pattern: "",
         exclusive_with: None,
     },
+    ServiceDef {
+        id: "rog-g614d",
+        name: "ROG G614d",
+        category: SectionId::Sys,
+        icon: "⚙",
+        kind: ServiceKind::SystemdSystem,
+        unit_or_bin: "rog-g614d.service",
+        port: 0,
+        url: "",
+        web_url: "",
+        note: "ASUS ROG Strix G16 (G614PR) Control Daemon",
+        pkill_pattern: "",
+        exclusive_with: None,
+    },
 ];
 
 pub const TOOLS: &[ToolAction] = &[
@@ -545,6 +559,14 @@ pub const TOOLS: &[ToolAction] = &[
         icon: "✝",
         summary: "Run holyc/cupula_temple.HC via hcc -jit",
         note: "Native x86_64 JIT HolyC diagnostic & GodWords",
+        confirm: false,
+    },
+    ToolAction {
+        id: "rog-tui",
+        name: "ROG Control (G614PR)",
+        icon: "◈",
+        summary: "Launch rog-tui (Aura 8 LEDs, Fan Curves, Power & MUX)",
+        note: "Custom Rust TUI for G614PR · q returns to CC",
         confirm: false,
     },
     ToolAction {
@@ -655,8 +677,8 @@ mod tests {
         assert_eq!(subtopics_in_domain(DomainId::Actions).len(), 5);
         assert_eq!(services_in_section(SectionId::Ai).len(), 5);
         assert_eq!(services_in_section(SectionId::Dsh).len(), 3);
-        assert_eq!(services_in_section(SectionId::Sys).len(), 3);
-        assert_eq!(TOOLS.len(), 6);
+        assert_eq!(services_in_section(SectionId::Sys).len(), 4);
+        assert_eq!(TOOLS.len(), 7);
     }
 
     #[test]

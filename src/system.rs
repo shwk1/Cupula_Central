@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 use crate::control::{ActionFeedback, InteractiveRunner};
 
@@ -85,11 +86,11 @@ pub const AURA_EFFECTS: &[&str] = &[
     "breathe",
     "rainbow-cycle",
     "rainbow-wave",
-    "stars",
-    "rain",
     "pulse",
-    "ripple",
 ];
+
+static KBD_BRIGHTNESS_STATE: AtomicU8 = AtomicU8::new(2);
+static AURA_EFFECT_STATE: AtomicUsize = AtomicUsize::new(0);
 
 pub fn parse_asus_profile(output: &str) -> Option<String> {
     for line in output.lines() {
@@ -448,12 +449,22 @@ fn read_hwmon_thermals() -> Vec<ThermalReading> {
 }
 
 pub fn sample_hardware() -> HardwareSnapshot {
-    let asus_profile = Command::new("asusctl")
-        .args(["profile", "get"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| parse_asus_profile(&String::from_utf8_lossy(&o.stdout)));
+    let asus_profile = read_trimmed(Path::new("/sys/firmware/acpi/platform_profile"))
+        .map(|raw| match raw.to_ascii_lowercase().as_str() {
+            "quiet" => "Quiet".to_string(),
+            "balanced" => "Balanced".to_string(),
+            "performance" => "Performance".to_string(),
+            _ => raw,
+        })
+        .or_else(|| {
+            Command::new("rogctl")
+                .args(["profile", "get"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
 
     let bat_dir = Path::new("/sys/class/power_supply/BAT0");
     let battery_pct = read_trimmed(&bat_dir.join("capacity")).and_then(|s| s.parse::<u8>().ok());
@@ -613,13 +624,21 @@ pub fn sample_desktop() -> DesktopSnapshot {
 }
 
 pub fn set_asus_profile(profile: &str) -> ActionFeedback {
-    match Command::new("asusctl").args(["profile", "set", profile]).output() {
-        Ok(out) if out.status.success() => ActionFeedback::ok(format!("ASUS profile set to {profile}.")),
+    let arg = profile.trim().to_ascii_lowercase();
+    if let Ok(msg) = crate::rog_g614::send_daemon_cmd(&format!("profile set {arg}")) {
+        return ActionFeedback::ok(if msg.is_empty() {
+            format!("ROG profile set to {profile}.")
+        } else {
+            msg
+        });
+    }
+    match Command::new("rogctl").args(["profile", "set", &arg]).output() {
+        Ok(out) if out.status.success() => ActionFeedback::ok(format!("ROG profile set to {profile}.")),
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            ActionFeedback::err(format!("asusctl profile failed: {err}"))
+            ActionFeedback::err(format!("rogctl profile failed: {err}"))
         }
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
+        Err(e) => ActionFeedback::err(format!("rogctl unavailable: {e}")),
     }
 }
 
@@ -633,7 +652,14 @@ pub fn cycle_asus_profile(current: Option<&str>) -> ActionFeedback {
 
 pub fn set_charge_limit(limit: u8) -> ActionFeedback {
     let clamped = limit.clamp(40, 100);
-    match Command::new("asusctl")
+    if let Ok(msg) = crate::rog_g614::send_daemon_cmd(&format!("battery limit {clamped}")) {
+        return ActionFeedback::ok(if msg.is_empty() {
+            format!("Battery charge limit set to {clamped}%.")
+        } else {
+            msg
+        });
+    }
+    match Command::new("rogctl")
         .args(["battery", "limit", &clamped.to_string()])
         .output()
     {
@@ -642,9 +668,9 @@ pub fn set_charge_limit(limit: u8) -> ActionFeedback {
         }
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            ActionFeedback::err(format!("asusctl battery limit failed: {err}"))
+            ActionFeedback::err(format!("rogctl battery limit failed: {err}"))
         }
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
+        Err(e) => ActionFeedback::err(format!("rogctl unavailable: {e}")),
     }
 }
 
@@ -657,50 +683,75 @@ pub fn cycle_charge_limit(current: Option<u8>) -> ActionFeedback {
 }
 
 pub fn step_kbd_brightness(next: bool) -> ActionFeedback {
-    let sub = if next { "next" } else { "prev" };
-    match Command::new("asusctl").args(["leds", sub]).output() {
-        Ok(o) if o.status.success() => ActionFeedback::ok(format!("ROG Keyboard LEDs: {sub}.")),
+    let cur = KBD_BRIGHTNESS_STATE.load(Ordering::Relaxed);
+    let target = if next { (cur + 1) % 4 } else { (cur + 3) % 4 };
+    KBD_BRIGHTNESS_STATE.store(target, Ordering::Relaxed);
+    match Command::new("rogctl")
+        .args(["aura", "brightness", &target.to_string()])
+        .output()
+    {
+        Ok(o) if o.status.success() => {
+            ActionFeedback::ok(format!("ROG Keyboard LEDs: {target}/3 (HID 0x5a)."))
+        }
         Ok(o) => ActionFeedback::err(format!(
-            "asusctl leds {sub} error: {}",
+            "rogctl aura brightness error: {}",
             String::from_utf8_lossy(&o.stderr).trim()
         )),
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
+        Err(e) => ActionFeedback::err(format!("rogctl unavailable: {e}")),
     }
 }
 
 pub fn set_kbd_brightness(level: &str) -> ActionFeedback {
-    match Command::new("asusctl").args(["leds", "set", level]).output() {
-        Ok(o) if o.status.success() => ActionFeedback::ok(format!("ROG Keyboard LEDs set to {level}.")),
+    let num: u8 = match level.trim().to_ascii_lowercase().as_str() {
+        "off" | "0" => 0,
+        "low" | "1" => 1,
+        "med" | "medium" | "2" => 2,
+        "high" | "max" | "3" => 3,
+        _ => 2,
+    };
+    KBD_BRIGHTNESS_STATE.store(num, Ordering::Relaxed);
+    match Command::new("rogctl")
+        .args(["aura", "brightness", &num.to_string()])
+        .output()
+    {
+        Ok(o) if o.status.success() => {
+            ActionFeedback::ok(format!("ROG Keyboard LEDs set to {level} ({num}/3)."))
+        }
         Ok(o) => ActionFeedback::err(format!(
-            "asusctl leds set error: {}",
+            "rogctl aura brightness error: {}",
             String::from_utf8_lossy(&o.stderr).trim()
         )),
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
+        Err(e) => ActionFeedback::err(format!("rogctl unavailable: {e}")),
     }
 }
 
 pub fn step_aura_effect(next: bool) -> ActionFeedback {
-    let flag = if next { "--next-mode" } else { "--prev-mode" };
-    match Command::new("asusctl").args(["aura", "effect", flag]).output() {
-        Ok(o) if o.status.success() => {
-            ActionFeedback::ok(format!("ROG Aura RGB: switched ({flag})."))
-        }
-        Ok(o) => ActionFeedback::err(format!(
-            "asusctl aura error: {}",
-            String::from_utf8_lossy(&o.stderr).trim()
-        )),
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
-    }
+    let cur = AURA_EFFECT_STATE.load(Ordering::Relaxed);
+    let len = AURA_EFFECTS.len();
+    let idx = if next { (cur + 1) % len } else { (cur + len - 1) % len };
+    AURA_EFFECT_STATE.store(idx, Ordering::Relaxed);
+    set_aura_effect(AURA_EFFECTS[idx])
 }
 
 pub fn set_aura_effect(effect: &str) -> ActionFeedback {
-    match Command::new("asusctl").args(["aura", "effect", effect]).output() {
+    let mode = match effect.trim().to_ascii_lowercase().as_str() {
+        "static" => "static",
+        "breathe" => "breathe",
+        "rainbow-cycle" | "cycle" => "cycle",
+        "rainbow-wave" | "wave" => "wave",
+        "pulse" => "pulse",
+        _ => "static",
+    };
+    match Command::new("rogctl")
+        .args(["aura", "color", "ff0033", mode, "med", "all"])
+        .output()
+    {
         Ok(o) if o.status.success() => ActionFeedback::ok(format!("ROG Aura RGB set to {effect}.")),
         Ok(o) => ActionFeedback::err(format!(
-            "asusctl aura {effect} error: {}",
+            "rogctl aura {effect} error: {}",
             String::from_utf8_lossy(&o.stderr).trim()
         )),
-        Err(e) => ActionFeedback::err(format!("asusctl unavailable: {e}")),
+        Err(e) => ActionFeedback::err(format!("rogctl unavailable: {e}")),
     }
 }
 

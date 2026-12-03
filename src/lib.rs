@@ -5,6 +5,7 @@ pub mod extras;
 pub mod nixos;
 pub mod oracle;
 pub mod radar;
+pub mod rog_g614;
 pub mod scenes;
 pub mod shell;
 pub mod star;
