@@ -7,7 +7,7 @@ const BRAILLE_BITS: [[u32; 2]; 4] = [
     [0x40, 0x80],
 ];
 
-pub const STAR_MINI_FRAMES: &[char] = &['◬', '▲', '△', '▲', '│', '▲', '△', '▲'];
+pub const STAR_MINI_FRAMES: &[char] = &['⚖', '⚔', '⚖', '⚔', '│', '⚔', '⚖', '⚔'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StarAlert {
@@ -49,63 +49,98 @@ pub fn compute_star_alert(gpu_temp_c: Option<f32>, has_failed_service: bool) -> 
     }
 }
 
-/// Builds the 3D wireframe geometry of the iconic TempleOS temple logo:
-/// pediment (triangular roof), architrave, 4 classical columns (front & back), and 2-step base.
+/// Builds the 3D wireframe geometry of the authentic TempleOS logo:
+/// diagonal sword (bottom-left to top-right) + balanced scales of justice.
 fn build_temple_segments() -> Vec<(Vec3, Vec3)> {
     let mut segs = Vec::with_capacity(96);
 
-    let add_box = |segs: &mut Vec<(Vec3, Vec3)>, xw: f64, y0: f64, y1: f64, zw: f64| {
-        for &z in &[zw, -zw] {
-            segs.push(((-xw, y0, z), (xw, y0, z)));
-            segs.push(((-xw, y1, z), (xw, y1, z)));
-            segs.push(((-xw, y0, z), (-xw, y1, z)));
-            segs.push(((xw, y0, z), (xw, y1, z)));
-        }
-        for &(x, y) in &[(-xw, y0), (xw, y0), (-xw, y1), (xw, y1)] {
-            segs.push(((x, y, zw), (x, y, -zw)));
-        }
-    };
+    // 1. Diagonal Sword (from bottom-left pommel to top-right tip)
+    // Unit direction vector along the blade + perpendicular vector
+    let (bx0, by0) = (-0.64_f64, 0.94_f64); // pommel
+    let (gx, gy) = (-0.36_f64, 0.50_f64);   // crossguard center
+    let (tx, ty) = (0.64_f64, -0.96_f64);   // sharp blade tip
+    let dx = tx - bx0;
+    let dy = ty - by0;
+    let len = dx.hypot(dy);
+    let (ux, uy) = (dx / len, dy / len);
+    let (nx, ny) = (-uy, ux); // perpendicular to blade
 
-    // 1. Pediment (triangular temple roof) — front & back + ridge/eaves depth
-    let rz = 0.30_f64;
-    let apex_y = -0.94_f64;
-    let eave_y = -0.44_f64;
-    let eave_x = 0.96_f64;
-    for &z in &[rz, -rz] {
-        segs.push(((0.0, apex_y, z), (-eave_x, eave_y, z)));
-        segs.push(((0.0, apex_y, z), (eave_x, eave_y, z)));
-        segs.push(((-eave_x, eave_y, z), (eave_x, eave_y, z)));
-        // Inner pediment tympanum triangle for crisp classical detail
-        segs.push(((0.0, -0.78, z), (-0.62, -0.50, z)));
-        segs.push(((0.0, -0.78, z), (0.62, -0.50, z)));
-        segs.push(((-0.62, -0.50, z), (0.62, -0.50, z)));
+    // Blade edges (front/back z = ±0.05) + raised 3D central ridge (z = ±0.10)
+    let bw = 0.075_f64;
+    let tip_base_x = tx - ux * 0.20;
+    let tip_base_y = ty - uy * 0.20;
+    for &z in &[0.04_f64, -0.04] {
+        // Left & right blade edges from guard to near tip, then tapering to tip
+        let (glx, gly) = (gx + nx * bw, gy + ny * bw);
+        let (grx, gry) = (gx - nx * bw, gy - ny * bw);
+        let (tlx, tly) = (tip_base_x + nx * bw, tip_base_y + ny * bw);
+        let (trx, try_) = (tip_base_x - nx * bw, tip_base_y - ny * bw);
+        segs.push(((glx, gly, z), (tlx, tly, z)));
+        segs.push(((grx, gry, z), (trx, try_, z)));
+        segs.push(((tlx, tly, z), (tx, ty, 0.0)));
+        segs.push(((trx, try_, z), (tx, ty, 0.0)));
     }
-    segs.push(((0.0, apex_y, rz), (0.0, apex_y, -rz)));
-    segs.push(((-eave_x, eave_y, rz), (-eave_x, eave_y, -rz)));
-    segs.push(((eave_x, eave_y, rz), (eave_x, eave_y, -rz)));
+    // Central fuller / spine giving crisp 3D blade thickness
+    segs.push(((gx, gy, 0.10), (tx, ty, 0.0)));
+    segs.push(((gx, gy, -0.10), (tx, ty, 0.0)));
 
-    // 2. Architrave beam directly below the pediment
-    add_box(&mut segs, 0.88, -0.44, -0.32, 0.28);
-
-    // 3. Four classical columns (front & back rows for rich 3D parallax)
-    let col_xs = [-0.66_f64, -0.22, 0.22, 0.66];
-    let col_top = -0.32_f64;
-    let col_bot = 0.62_f64;
-    for &cx in &col_xs {
-        // Front facade double-fluted shafts + capital/base
-        let zf = 0.24_f64;
-        segs.push(((cx - 0.04, col_top, zf), (cx - 0.04, col_bot, zf)));
-        segs.push(((cx + 0.04, col_top, zf), (cx + 0.04, col_bot, zf)));
-        segs.push(((cx - 0.08, col_top + 0.03, zf), (cx + 0.08, col_top + 0.03, zf)));
-        segs.push(((cx - 0.08, col_bot - 0.03, zf), (cx + 0.08, col_bot - 0.03, zf)));
-        // Back facade shafts
-        let zb = -0.24_f64;
-        segs.push(((cx, col_top, zb), (cx, col_bot, zb)));
+    // Handle / grip below the crossguard
+    let hw = 0.045_f64;
+    for &z in &[0.04_f64, -0.04] {
+        segs.push(((bx0 + nx * hw, by0 + ny * hw, z), (gx + nx * hw, gy + ny * hw, z)));
+        segs.push(((bx0 - nx * hw, by0 - ny * hw, z), (gx - nx * hw, gy - ny * hw, z)));
+        segs.push(((bx0 + nx * hw, by0 + ny * hw, z), (bx0 - nx * hw, by0 - ny * hw, z)));
     }
 
-    // 4. Two-step classical base (stylobate)
-    add_box(&mut segs, 0.86, 0.62, 0.77, 0.32);
-    add_box(&mut segs, 0.98, 0.77, 0.93, 0.38);
+    // Crossguard with classic upturned horns toward the blade
+    let gw = 0.27_f64;
+    let gt = 0.055_f64;
+    for &z in &[0.07_f64, -0.07] {
+        let (l_bot_x, l_bot_y) = (gx + nx * gw - ux * gt, gy + ny * gw - uy * gt);
+        let (r_bot_x, r_bot_y) = (gx - nx * gw - ux * gt, gy - ny * gw - uy * gt);
+        let (l_top_x, l_top_y) = (gx + nx * gw + ux * (gt * 2.2), gy + ny * gw + uy * (gt * 2.2));
+        let (r_top_x, r_top_y) = (gx - nx * gw + ux * (gt * 2.2), gy - ny * gw + uy * (gt * 2.2));
+        let (l_mid_x, l_mid_y) = (gx + nx * (gw * 0.55) + ux * gt, gy + ny * (gw * 0.55) + uy * gt);
+        let (r_mid_x, r_mid_y) = (gx - nx * (gw * 0.55) + ux * gt, gy - ny * (gw * 0.55) + uy * gt);
+        segs.push(((l_bot_x, l_bot_y, z), (r_bot_x, r_bot_y, z)));
+        segs.push(((l_bot_x, l_bot_y, z), (l_top_x, l_top_y, z)));
+        segs.push(((r_bot_x, r_bot_y, z), (r_top_x, r_top_y, z)));
+        segs.push(((l_top_x, l_top_y, z), (l_mid_x, l_mid_y, z)));
+        segs.push(((r_top_x, r_top_y, z), (r_mid_x, r_mid_y, z)));
+        segs.push(((l_mid_x, l_mid_y, z), (r_mid_x, r_mid_y, z)));
+    }
+
+    // 2. Scales of Justice: triangular golden beam across the upper-middle
+    let beam_apex_y = -0.56_f64;
+    let beam_y = -0.28_f64;
+    let beam_x = 0.74_f64;
+    for &z in &[0.07_f64, -0.07] {
+        segs.push(((0.0, beam_apex_y, z), (-beam_x, beam_y, z)));
+        segs.push(((0.0, beam_apex_y, z), (beam_x, beam_y, z)));
+        segs.push(((-beam_x, beam_y, z), (beam_x, beam_y, z)));
+    }
+    segs.push(((0.0, beam_apex_y, 0.07), (0.0, beam_apex_y, -0.07)));
+    segs.push(((-beam_x, beam_y, 0.07), (-beam_x, beam_y, -0.07)));
+    segs.push(((beam_x, beam_y, 0.07), (beam_x, beam_y, -0.07)));
+
+    // 3. Left & Right hanging chains + scale pans
+    let pan_top_y = 0.22_f64;
+    let pan_bot_y = 0.34_f64;
+    let pan_half = 0.19_f64;
+    for &sx in &[-beam_x, beam_x] {
+        // Chains in a V from beam tip to pan rim (front & back depth for 3D)
+        segs.push(((sx, beam_y, 0.0), (sx - pan_half, pan_top_y, 0.04)));
+        segs.push(((sx, beam_y, 0.0), (sx + pan_half, pan_top_y, 0.04)));
+        segs.push(((sx, beam_y, 0.0), (sx, pan_top_y, -0.09)));
+
+        // Pan bowl rim + rounded bottom
+        for &z in &[0.05_f64, -0.05] {
+            segs.push(((sx - pan_half, pan_top_y, z), (sx + pan_half, pan_top_y, z)));
+            segs.push(((sx - pan_half, pan_top_y, z), (sx - pan_half * 0.55, pan_bot_y, z)));
+            segs.push(((sx - pan_half * 0.55, pan_bot_y, z), (sx + pan_half * 0.55, pan_bot_y, z)));
+            segs.push(((sx + pan_half * 0.55, pan_bot_y, z), (sx + pan_half, pan_top_y, z)));
+        }
+    }
 
     segs
 }

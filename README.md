@@ -1,6 +1,6 @@
 # Cúpula Central (`cup` / `CC`)
 
-**Panel de Control Global del PC (System Cockpit)** en terminal, escrito en **Rust** (`ratatui` + `crossterm`) con estética clásica **TempleOS VGA** (`#0000AA` azul real, bordes dobles dorados `#FFFF55`, acentos cyan `#55FFFF` y doble templo 3D de TempleOS en Braille reactivo a la carga del sistema).
+**Panel de Control Global del PC (System Cockpit)** en terminal, escrito en **Rust** (`ratatui` + `crossterm`) con estética clásica **TempleOS VGA** (`#0000AA` azul real, bordes dobles dorados `#FFFF55`, acentos cyan `#55FFFF` y doble logo 3D de **TempleOS** —espada y balanza— en Braille reactivo a la carga del sistema).
 
 Diseñado como centro de mando instantáneo para **NixOS + KDE Plasma 6 Wayland + ASUS ROG Strix G16 (AMD Ryzen 9 + NVIDIA RTX)**, manteniendo un consumo mínimo:
 
@@ -130,7 +130,7 @@ El proyecto expone tanto el binario `cup` como la librería `cupula_central`:
 * `src/radar.rs` — Discos, tráfico de red, puertos TCP, Tailscale y procesos VRAM/RAM.
 * `src/scenes.rs` — Escenas de 1 tecla.
 * `src/shell.rs` — Terminal integrada con streaming y `!cmd`.
-* `src/star.rs` — Templos 3D de TempleOS en Braille reactivos e intro animada.
+* `src/star.rs` — Logo 3D de TempleOS (espada y balanza) en Braille reactivo e intro animada.
 * `src/system.rs` — ASUS ROG (`asusctl`), AMD CPU, PipeWire, brillo, `kscreen-doctor`, Wi-Fi, Bluetooth y Tailscale.
 * `src/systemd_explorer.rs` — Explorador de unidades systemd y `journalctl`.
 * `src/telemetry.rs` & `src/worker.rs` — Telemetría asíncrona no bloqueante.
