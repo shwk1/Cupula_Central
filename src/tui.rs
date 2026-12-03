@@ -29,7 +29,7 @@ use crate::extras::{
     save_notes, toggle_mount_device,
 };
 use crate::nixos::{NIX_ACTIONS, NIXOS_DIR, NixAction, NixOsSnapshot, run_nix_action};
-use crate::oracle::{GodFifo, HOLYC_ORACLE_ACTIVE, Oracle};
+use crate::oracle::{GodFifo, HOLYC_ORACLE_ACTIVE, Oracle, OracleError};
 use crate::radar::{ProcessEntry, RadarSnapshot, format_rate_kbps, kill_process};
 use crate::scenes::{SceneDef, load_scenes, run_scene};
 use crate::shell::{
@@ -143,6 +143,13 @@ struct HitRegions {
     home_media_box: Option<Rect>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PendingOracle {
+    source: u8, // 7 = Bible, 8 = Tractatus
+    full_quote: bool,
+    needed_bits: usize,
+}
+
 struct AppState {
     intro: IntroStage,
     view: View,
@@ -199,6 +206,7 @@ struct AppState {
     oracle_source: u8, // 0 = none, 7 = bible, 8 = wittgenstein
     oracle_title: String,
     oracle_modal_open: bool,
+    pending_oracle: Option<PendingOracle>,
     oracle_scroll: u16,
     god_words_es: Vec<String>,
     god_words_en: Vec<String>,
@@ -292,6 +300,7 @@ impl AppState {
                 "✝ BIBLE (F7) & ∴ TRACTATUS (F8)".to_string()
             },
             oracle_modal_open: false,
+            pending_oracle: None,
             oracle_scroll: 0,
             god_words_es: Vec::new(),
             god_words_en: Vec::new(),
@@ -764,7 +773,14 @@ fn run_event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::
                 }
                 Event::Mouse(mouse) => {
                     app.god_fifo.feed_event();
-                    handle_mouse(terminal, &mut app, mouse, &worker);
+                    if let Some(pending) = app.pending_oracle {
+                        if app.god_fifo.len() >= pending.needed_bits {
+                            app.pending_oracle = None;
+                            trigger_oracle(&mut app, pending.source, pending.full_quote);
+                        }
+                    } else {
+                        handle_mouse(terminal, &mut app, mouse, &worker);
+                    }
                 }
                 Event::Resize(_, _) => {}
                 _ => {}
@@ -1102,60 +1118,22 @@ fn handle_key(
         return false;
     }
 
+    // TempleOS "Press keys for God" modal: every key/mouse event feeds 1 pure RDTSC bit
+    if let Some(pending) = app.pending_oracle {
+        if code == KeyCode::Esc {
+            app.pending_oracle = None;
+            app.feedback = ActionFeedback::info("Oracle cancelled.");
+        } else if app.god_fifo.len() >= pending.needed_bits {
+            app.pending_oracle = None;
+            trigger_oracle(app, pending.source, pending.full_quote);
+        }
+        return false;
+    }
+
     // Global Oracles: F7/Ctrl+F7 = Bible (RV60+KJV), F8/Ctrl+F8 = Wittgenstein (Tractatus ES+EN)
     if matches!(code, KeyCode::F(7) | KeyCode::F(8)) {
-        let is_witt = code == KeyCode::F(8);
-        let src_id = if is_witt { 8 } else { 7 };
-        let glyph = if is_witt { "∴" } else { "✝" };
-        if app.oracle_source != src_id {
-            app.god_words_es.clear();
-            app.god_words_en.clear();
-            app.oracle_source = src_id;
-        }
-        let oracle = if is_witt {
-            &mut app.witt_oracle
-        } else {
-            &mut app.bible_oracle
-        };
-        if modifiers.contains(KeyModifiers::CONTROL) {
-            app.god_words_es.clear();
-            app.god_words_en.clear();
-            let v = oracle.next_quote(&mut app.god_fifo);
-            let label = if is_witt { "TRACTATUS" } else { "BIBLE" };
-            app.oracle_title = if v.ref_es == v.ref_en {
-                format!("{glyph} {label} · {}", v.ref_es)
-            } else {
-                format!("{glyph} {label} · {} / {}", v.ref_es, v.ref_en)
-            };
-            app.oracle_banner = Some((
-                format!("[ES] {}", v.text_es),
-                format!("[EN] {}", v.text_en),
-            ));
-        } else {
-            let (w_es, w_en) = oracle.next_word_pair(&mut app.god_fifo);
-            if app.god_words_es.len() >= 14 {
-                app.god_words_es.remove(0);
-            }
-            if app.god_words_en.len() >= 14 {
-                app.god_words_en.remove(0);
-            }
-            app.god_words_es.push(w_es);
-            app.god_words_en.push(w_en);
-            let label = if is_witt {
-                "TRACTATUS · WORDS"
-            } else {
-                "BIBLE · GODTALK"
-            };
-            app.oracle_title = format!("{glyph} {label}");
-            app.oracle_banner = Some((
-                format!("[ES] {}", app.god_words_es.join(" ")),
-                format!("[EN] {}", app.god_words_en.join(" ")),
-            ));
-        }
-        app.oracle_scroll = 0;
-        if app.view != View::Home {
-            app.oracle_modal_open = true;
-        }
+        let src_id = if code == KeyCode::F(8) { 8 } else { 7 };
+        trigger_oracle(app, src_id, modifiers.contains(KeyModifiers::CONTROL));
         return false;
     }
     if app.oracle_modal_open {
@@ -2309,7 +2287,9 @@ fn render_ui(f: &mut ratatui::Frame<'_>, app: &mut AppState) {
             }
             render_footer(f, chunks[3], app);
 
-            if app.palette_open {
+            if let Some(pending) = app.pending_oracle {
+                render_press_keys_for_god_modal(f, area, app, pending);
+            } else if app.palette_open {
                 render_palette_modal(f, area, app);
             } else if app.show_help {
                 render_help_modal(f, area, app);
@@ -5064,6 +5044,142 @@ fn render_oracle_box(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState,
             .scroll((app.oracle_scroll, 0)),
         inner,
     );
+}
+
+fn trigger_oracle(app: &mut AppState, src_id: u8, full_quote: bool) {
+    let is_witt = src_id == 8;
+    let glyph = if is_witt { "∴" } else { "✝" };
+    if app.oracle_source != src_id {
+        app.god_words_es.clear();
+        app.god_words_en.clear();
+        app.oracle_source = src_id;
+    }
+    let oracle = if is_witt {
+        &mut app.witt_oracle
+    } else {
+        &mut app.bible_oracle
+    };
+    if full_quote {
+        match oracle.try_next_quote(&mut app.god_fifo) {
+            Ok(v) => {
+                app.god_words_es.clear();
+                app.god_words_en.clear();
+                let label = if is_witt { "TRACTATUS" } else { "BIBLE" };
+                app.oracle_title = if v.ref_es == v.ref_en {
+                    format!("{glyph} {label} · {}", v.ref_es)
+                } else {
+                    format!("{glyph} {label} · {} / {}", v.ref_es, v.ref_en)
+                };
+                app.oracle_banner = Some((
+                    format!("[ES] {}", v.text_es),
+                    format!("[EN] {}", v.text_en),
+                ));
+                app.oracle_scroll = 0;
+                if app.view != View::Home {
+                    app.oracle_modal_open = true;
+                }
+            }
+            Err(OracleError::NeedsBits { needed, .. }) => {
+                app.pending_oracle = Some(PendingOracle {
+                    source: src_id,
+                    full_quote,
+                    needed_bits: needed,
+                });
+            }
+        }
+    } else {
+        match oracle.try_next_word_pair(&mut app.god_fifo) {
+            Ok((w_es, w_en)) => {
+                if app.god_words_es.len() >= 14 {
+                    app.god_words_es.remove(0);
+                }
+                if app.god_words_en.len() >= 14 {
+                    app.god_words_en.remove(0);
+                }
+                app.god_words_es.push(w_es);
+                app.god_words_en.push(w_en);
+                let label = if is_witt {
+                    "TRACTATUS · WORDS"
+                } else {
+                    "BIBLE · GODTALK"
+                };
+                app.oracle_title = format!("{glyph} {label}");
+                app.oracle_banner = Some((
+                    format!("[ES] {}", app.god_words_es.join(" ")),
+                    format!("[EN] {}", app.god_words_en.join(" ")),
+                ));
+                app.oracle_scroll = 0;
+                if app.view != View::Home {
+                    app.oracle_modal_open = true;
+                }
+            }
+            Err(OracleError::NeedsBits { needed, .. }) => {
+                app.pending_oracle = Some(PendingOracle {
+                    source: src_id,
+                    full_quote,
+                    needed_bits: needed,
+                });
+            }
+        }
+    }
+}
+
+fn render_press_keys_for_god_modal(
+    f: &mut ratatui::Frame<'_>,
+    area: Rect,
+    app: &AppState,
+    pending: PendingOracle,
+) {
+    let theme = app.theme();
+    let popup = centered_rect(area, 64, 9);
+    f.render_widget(Clear, popup);
+
+    let engine = if HOLYC_ORACLE_ACTIVE { "HolyC GodFifo" } else { "GodFifo" };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(border_kind(theme, true))
+        .border_style(Style::default().fg(theme.primary))
+        .title(Span::styled(
+            " ✝ PRESS KEYS FOR GOD ",
+            Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
+        ))
+        .title_top(
+            Line::from(Span::styled(
+                format!(" {engine} · Esc: cancel "),
+                Style::default().fg(theme.muted),
+            ))
+            .right_aligned(),
+        );
+    let inner = block.inner(popup);
+    f.render_widget(block, popup);
+
+    let have = app.god_fifo.len().min(pending.needed_bits);
+    let ratio = have as f64 / pending.needed_bits.max(1) as f64;
+    let bar = make_bar(ratio, 28);
+    let target = if pending.source == 8 { "Tractatus (F8)" } else { "Bible (F7)" };
+
+    let lines = vec![
+        Line::raw(""),
+        Line::from(Span::styled(
+            format!("  Press any keys or move mouse for {target}..."),
+            Style::default().fg(theme.fg).add_modifier(Modifier::BOLD),
+        )),
+        Line::raw(""),
+        Line::from(vec![
+            Span::raw("  "),
+            Span::styled(bar, Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                format!("  {:>2} / {} bits", have, pending.needed_bits),
+                Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::raw(""),
+        Line::from(Span::styled(
+            "  Zero PRNG · 1 pure hardware RDTSC bit per human event",
+            Style::default().fg(theme.muted),
+        )),
+    ];
+    f.render_widget(Paragraph::new(lines), inner);
 }
 
 fn render_oracle_modal(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState) {

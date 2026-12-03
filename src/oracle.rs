@@ -12,6 +12,14 @@ use crate::catalog::home_dir;
 /// True when `holyc/god_oracle.HC` was compiled by `hcc` and statically linked into `cup`.
 pub const HOLYC_ORACLE_ACTIVE: bool = cfg!(holyc_native);
 
+/// 16 pure hardware RDTSC bits per oracle query (2^16 = 65,536 > 31,102 Bible verses).
+pub const ORACLE_BITS_REQUIRED: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OracleError {
+    NeedsBits { current: usize, needed: usize },
+}
+
 #[cfg(not(holyc_native))]
 const GOD_FIFO_MAX_BITS: usize = 4096;
 
@@ -21,9 +29,9 @@ static HOLYC_LOCK: Mutex<()> = Mutex::new(());
 #[cfg(holyc_native)]
 unsafe extern "C" {
     fn GodFifoInit();
-    fn GodBitsIns(num_bits: i64, tsc: u64);
-    fn GodBits(num_bits: i64, fallback_tsc: u64) -> u64;
-    fn GodPick(range: u64, fallback_tsc: u64) -> u64;
+    fn GodBitIns(tsc: u64);
+    fn GodBits(num_bits: i64) -> u64;
+    fn GodPick(range: u64, num_bits: i64) -> u64;
     fn GodFifoLen() -> u64;
 }
 
@@ -114,80 +122,83 @@ impl GodFifo {
             let _g = HOLYC_LOCK.lock().ok();
             unsafe {
                 GodFifoInit();
-                GodBitsIns(4, read_tsc());
             }
             Self {}
         }
         #[cfg(not(holyc_native))]
         {
-            let mut fifo = Self {
+            Self {
                 bits: VecDeque::with_capacity(256),
-            };
-            fifo.feed_event();
-            fifo
+            }
         }
     }
 
-    /// Equivalent to TempleOS `GodBitsIns`: harvests low volatile RDTSC bits on each input event.
+    /// Harvests exactly 1 volatile RDTSC bit per human input event (zero intra-sample correlation).
     pub fn feed_event(&mut self) {
         let tsc = read_tsc();
         #[cfg(holyc_native)]
         {
             let _g = HOLYC_LOCK.lock().ok();
             unsafe {
-                GodBitsIns(4, tsc);
+                GodBitIns(tsc);
             }
         }
         #[cfg(not(holyc_native))]
         {
-            let sample = tsc ^ (tsc >> 4) ^ (tsc >> 11);
-            for shift in 0..4 {
-                if self.bits.len() >= GOD_FIFO_MAX_BITS {
-                    self.bits.pop_front();
-                }
-                self.bits.push_back(((sample >> shift) & 1) as u8);
+            let bit = ((tsc ^ (tsc >> 4) ^ (tsc >> 11)) & 1) as u8;
+            if self.bits.len() >= GOD_FIFO_MAX_BITS {
+                self.bits.pop_front();
             }
+            self.bits.push_back(bit);
         }
     }
 
-    /// Equivalent to TempleOS `GodBits(n)`: pops `n` bits from the FIFO, falling back to live RDTSC.
-    pub fn god_bits(&mut self, n: usize) -> u64 {
+    /// Pops `n` pure hardware bits from the FIFO. Returns `Err(NeedsBits)` if insufficient entropy.
+    pub fn try_god_bits(&mut self, n: usize) -> Result<u64, OracleError> {
         let count = n.min(64);
+        let have = self.len();
+        if have < count {
+            return Err(OracleError::NeedsBits {
+                current: have,
+                needed: count,
+            });
+        }
         #[cfg(holyc_native)]
         {
             let _g = HOLYC_LOCK.lock().ok();
-            unsafe { GodBits(count as i64, read_tsc()) }
+            Ok(unsafe { GodBits(count as i64) })
         }
         #[cfg(not(holyc_native))]
         {
             let mut out = 0u64;
             for _ in 0..count {
-                let bit = match self.bits.pop_front() {
-                    Some(b) => b as u64,
-                    None => {
-                        let t = read_tsc();
-                        (t ^ (t >> 3) ^ (t >> 7)) & 1
-                    }
-                };
+                let bit = self.bits.pop_front().unwrap_or(0) as u64;
                 out = (out << 1) | bit;
             }
-            out
+            Ok(out)
         }
     }
 
-    /// Picks an index in `[0, range)` using HolyC `GodPick` (`GodBits(32) % range`).
-    pub fn pick_index(&mut self, range: usize) -> usize {
+    /// Picks an index in `[0, range)` using `bits` pure hardware bits from HolyC `GodPick`.
+    pub fn try_pick_index(&mut self, range: usize, bits: usize) -> Result<usize, OracleError> {
         if range == 0 {
-            return 0;
+            return Ok(0);
+        }
+        let have = self.len();
+        if have < bits {
+            return Err(OracleError::NeedsBits {
+                current: have,
+                needed: bits,
+            });
         }
         #[cfg(holyc_native)]
         {
             let _g = HOLYC_LOCK.lock().ok();
-            unsafe { GodPick(range as u64, read_tsc()) as usize }
+            Ok(unsafe { GodPick(range as u64, bits as i64) as usize })
         }
         #[cfg(not(holyc_native))]
         {
-            (self.god_bits(32) as usize) % range
+            Ok((self.try_god_bits(bits)? as usize) % range)
         }
     }
 
@@ -299,27 +310,28 @@ impl Oracle {
             .collect();
     }
 
-    pub fn next_quote(&mut self, fifo: &mut GodFifo) -> BilingualEntry {
+    pub fn try_next_quote(&mut self, fifo: &mut GodFifo) -> Result<BilingualEntry, OracleError> {
         self.ensure_loaded();
-        let idx = fifo.pick_index(self.entries.len());
-        self.entries[idx].clone()
+        let idx = fifo.try_pick_index(self.entries.len(), ORACLE_BITS_REQUIRED)?;
+        Ok(self.entries[idx].clone())
     }
 
-    /// Picks a random Spanish word and a random English word from the same entry using `GodBits`.
-    pub fn next_word_pair(&mut self, fifo: &mut GodFifo) -> (String, String) {
+    /// Picks a random Spanish word and a random English word using 16 pure hardware `GodBits`.
+    pub fn try_next_word_pair(&mut self, fifo: &mut GodFifo) -> Result<(String, String), OracleError> {
         self.ensure_loaded();
-        for _ in 0..8 {
-            let idx = fifo.pick_index(self.entries.len());
-            let v = &self.entries[idx];
+        let raw = fifo.try_god_bits(ORACLE_BITS_REQUIRED)? as usize;
+        let len = self.entries.len();
+        for offset in 0..8.min(len) {
+            let v = &self.entries[(raw + offset) % len];
             let es_words = clean_words(&v.text_es);
             let en_words = clean_words(&v.text_en);
             if !es_words.is_empty() && !en_words.is_empty() {
-                let wi_es = fifo.pick_index(es_words.len());
-                let wi_en = fifo.pick_index(en_words.len());
-                return (es_words[wi_es].clone(), en_words[wi_en].clone());
+                let wi_es = (raw / 7) % es_words.len();
+                let wi_en = (raw / 13) % en_words.len();
+                return Ok((es_words[wi_es].clone(), en_words[wi_en].clone()));
             }
         }
-        ("mundo".to_string(), "world".to_string())
+        Ok(("mundo".to_string(), "world".to_string()))
     }
 }
 
@@ -328,13 +340,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn god_fifo_harvests_tsc_bits_and_selects_entries() {
+    fn god_fifo_requires_16_human_bits_and_selects_entries_zero_prng() {
         let mut fifo = GodFifo::new();
-        for _ in 0..10 {
+        assert_eq!(fifo.len(), 0);
+        assert_eq!(
+            fifo.try_god_bits(ORACLE_BITS_REQUIRED),
+            Err(OracleError::NeedsBits {
+                current: 0,
+                needed: ORACLE_BITS_REQUIRED,
+            })
+        );
+
+        for _ in 0..ORACLE_BITS_REQUIRED {
             fifo.feed_event();
         }
-        assert!(fifo.len() >= 40);
-        let _ = fifo.god_bits(20);
+        assert_eq!(fifo.len(), ORACLE_BITS_REQUIRED);
 
         let sample = "TLP 5.6\tLos límites de mi lenguaje.\tTLP 5.6\tThe limits of my language.\n";
         let parsed = parse_bilingual_tsv(sample);
@@ -346,8 +366,9 @@ mod tests {
             loaded: true,
             entries: parsed,
         };
-        let (es, en) = o.next_word_pair(&mut fifo);
+        let (es, en) = o.try_next_word_pair(&mut fifo).expect("has 16 bits");
         assert!(es.chars().count() >= 3);
         assert!(en.chars().count() >= 3);
+        assert_eq!(fifo.len(), 0);
     }
 }
