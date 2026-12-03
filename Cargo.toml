@@ -1,0 +1,21 @@
+[package]
+name = "cupula-central"
+version = "0.1.0"
+edition = "2024"
+description = "Cúpula Central — Shared core library and Rust TUI for local AI, DSH, and workstation services"
+
+[lib]
+name = "cupula_central"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cup"
+path = "src/main.rs"
+
+[dependencies]
+crossterm = "0.28"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

@@ -1,0 +1,17 @@
+pub mod catalog;
+pub mod config;
+pub mod control;
+pub mod extras;
+pub mod nixos;
+pub mod oracle;
+pub mod radar;
+pub mod scenes;
+pub mod shell;
+pub mod star;
+pub mod status;
+pub mod system;
+pub mod systemd_explorer;
+pub mod telemetry;
+pub mod theme;
+pub mod tui;
+pub mod worker;
