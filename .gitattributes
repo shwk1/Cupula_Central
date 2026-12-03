@@ -1,0 +1,3 @@
+*.HC linguist-language=HolyC
+*.hc linguist-language=HolyC
+*.HH linguist-language=HolyC
