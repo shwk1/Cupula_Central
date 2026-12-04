@@ -312,6 +312,29 @@ pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>
                 ActionFeedback::err(format!("hcc -jit exited with code {rc}."))
             }
         }
+        "rog-tui" => {
+            let fallback = home_dir().join("Documents/rog-strix-g16-control/target/release/rog-tui");
+            let cmd = if std::process::Command::new("rog-tui")
+                .arg("--version")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok()
+                || std::path::Path::new("/run/current-system/sw/bin/rog-tui").exists()
+            {
+                "rog-tui".to_string()
+            } else if fallback.exists() {
+                fallback.to_string_lossy().into_owned()
+            } else {
+                return ActionFeedback::err("rog-tui not found in PATH or ~/Documents/rog-strix-g16-control.");
+            };
+            let rc = run_interactive(&[&cmd], false, "");
+            if rc == 0 {
+                ActionFeedback::ok("Returned from ROG Control (rog-tui).")
+            } else {
+                ActionFeedback::err(format!("rog-tui exited with code {rc}."))
+            }
+        }
         "holyc-repl" => {
             let hcc = bin_dir().join("hcc");
             let hcc_cmd = if hcc.exists() {
