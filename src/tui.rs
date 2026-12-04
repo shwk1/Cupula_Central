@@ -300,9 +300,9 @@ impl AppState {
             witt_oracle: Oracle::wittgenstein(),
             oracle_source: 0,
             oracle_title: if HOLYC_ORACLE_ACTIVE {
-                "✝ BIBLE (F7) & ∴ TRACTATUS (F8) · HolyC".to_string()
+                "+ BIBLE (F7) & :: TRACTATUS (F8) · HolyC".to_string()
             } else {
-                "✝ BIBLE (F7) & ∴ TRACTATUS (F8)".to_string()
+                "+ BIBLE (F7) & :: TRACTATUS (F8)".to_string()
             },
             oracle_modal_open: false,
             pending_oracle: None,
@@ -446,7 +446,7 @@ impl AppState {
             });
         }
         items.push(PaletteEntry {
-            label: "▶ Media: Play / Pause (MPRIS)".to_string(),
+            label: "> Media: Play / Pause (MPRIS)".to_string(),
             category: "MEDIA",
             action: PaletteAction::MediaPlayPause,
         });
@@ -592,13 +592,13 @@ fn run_suspended_command(
             .max(40);
         let inner_w = w.saturating_sub(2);
         let border = "═".repeat(inner_w);
-        let title = "✦  CÚPULA CENTRAL · SYSTEM EXECUTION  ✦";
+        let title = "::  CÚPULA CENTRAL · SYSTEM EXECUTION  ::";
         let title_trimmed: String = title.chars().take(inner_w).collect();
         let title_pad = inner_w.saturating_sub(title_trimmed.chars().count());
         let title_l = title_pad / 2;
         let title_r = title_pad - title_l;
 
-        let sub = format!("▸ {banner}");
+        let sub = format!("> {banner}");
         let sub_trimmed: String = sub.chars().take(inner_w).collect();
         let sub_pad = inner_w.saturating_sub(sub_trimmed.chars().count());
         let sub_l = sub_pad / 2;
@@ -626,11 +626,11 @@ fn run_suspended_command(
     if pause {
         if styled {
             if rc == 0 {
-                println!("\n\x1b[1;38;2;85;255;85m ✓ Finished cleanly (exit 0)\x1b[0m\x1b[48;2;0;170;170m");
+                println!("\n\x1b[1;38;2;85;255;85m [OK] Finished cleanly (exit 0)\x1b[0m\x1b[48;2;0;170;170m");
             } else {
-                println!("\n\x1b[1;38;2;255;85;85m ✗ Exited with code {rc}\x1b[0m\x1b[48;2;0;170;170m");
+                println!("\n\x1b[1;38;2;255;85;85m [ERR] Exited with code {rc}\x1b[0m\x1b[48;2;0;170;170m");
             }
-            print!("\x1b[1;38;2;255;255;85m ▸ Press [Enter] to return to Cúpula Central...\x1b[0m\x1b[48;2;0;170;170m ");
+            print!("\x1b[1;38;2;255;255;85m > Press [Enter] to return to Cúpula Central...\x1b[0m\x1b[48;2;0;170;170m ");
         } else {
             print!("\nPress Enter to return to Cúpula Central...");
         }
@@ -708,9 +708,9 @@ fn run_event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> io::
                     }
                     ShellEvent::Finished { code } => {
                         let tag = if code == 0 {
-                            "✓ exited (0)".to_string()
+                            "[OK] exited (0)".to_string()
                         } else {
-                            format!("✗ exited ({code})")
+                            format!("[ERR] exited ({code})")
                         };
                         app.shell_lines.push(ShellLine {
                             text: tag,
@@ -2403,7 +2403,7 @@ fn handle_terminal_key(
                     let _ = std::env::set_current_dir(p);
                 }
                 app.shell_lines.push(ShellLine {
-                    text: format!("✓ interactive command exited ({rc})"),
+                    text: format!("[OK] interactive command exited ({rc})"),
                     kind: ShellLineKind::Meta,
                 });
                 worker.request_refresh();
@@ -2556,7 +2556,7 @@ fn render_intro_splash(
         .clamp(0.0, 1.0);
     let loaded = load_ratio >= 1.0;
 
-    let title = "◈   C Ú P U L A   C E N T R A L   ◈";
+    let title = "::   C Ú P U L A   C E N T R A L   ::";
     let subtitle = "Global PC Control Panel · AI · ROG Hardware · Desktop · Radar";
     let bar_w = 28usize.min(inner.width.saturating_sub(14) as usize).max(10);
     let status_line = if !loaded {
@@ -2574,9 +2574,9 @@ fn render_intro_splash(
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)
         };
         Line::from(vec![
-            Span::styled("▸ Press ", prompt_style),
+            Span::styled("> Press ", prompt_style),
             Span::styled("[Enter]", Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)),
-            Span::styled(" to enter cockpit ◂", prompt_style),
+            Span::styled(" to enter cockpit <", prompt_style),
         ])
     };
 
@@ -2684,7 +2684,7 @@ fn render_intro_transition(
             let w = (hdr_inner.x + hdr_inner.width).saturating_sub(title_x);
             f.render_widget(
                 Paragraph::new(Line::from(Span::styled(
-                    "◈ CÚPULA CENTRAL",
+                    ":: CÚPULA CENTRAL",
                     Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
                 ))),
                 Rect::new(title_x, title_y, w, 1),
@@ -2778,12 +2778,12 @@ fn render_header(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
     );
     let breadcrumb = match app.view {
         View::Home => "Main Menu".to_string(),
-        View::Domain(id) => format!("Main Menu  ›  {}", id.as_str()),
+        View::Domain(id) => format!("Main Menu  >  {}", id.as_str()),
         View::Sub(SubTopicId::Terminal) => format!(
-            "ACCIONES  ›  TERMINAL ({})",
+            "ACCIONES  >  TERMINAL ({})",
             format_short_cwd(&app.shell_cwd, &home_dir())
         ),
-        View::Sub(sub) => format!("{}  ›  {}", sub.domain().as_str(), sub.title()),
+        View::Sub(sub) => format!("{}  >  {}", sub.domain().as_str(), sub.title()),
     };
     let profile_chip = app
         .hardware
@@ -2874,7 +2874,7 @@ fn render_header(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
 
         let info_lines = if is_hd && info_rect.width >= 58 {
             let banner_style = Style::default().fg(theme.primary).add_modifier(Modifier::BOLD);
-            let sub = format!("✦  {breadcrumb}  ·  {}  ✦", app.clock_str);
+            let sub = format!("::  {breadcrumb}  ·  {}  ::", app.clock_str);
             vec![
                 Line::raw(""),
                 Line::from(Span::styled(
@@ -2904,7 +2904,7 @@ fn render_header(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
             vec![
                 Line::raw(""),
                 Line::from(Span::styled(
-                    "◈   C Ú P U L A   C E N T R A L   ◈",
+                    "::   C Ú P U L A   C E N T R A L   ::",
                     Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
                 ))
                 .centered(),
@@ -3114,7 +3114,7 @@ fn render_domain_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState
     let theme = app.theme();
     let subs = subtopics_in_domain(dom_id);
     let dom = domain_by_id(dom_id);
-    let dom_icon = dom.map(|d| d.icon).unwrap_or("◈");
+    let dom_icon = dom.map(|d| d.icon).unwrap_or("*");
     let dom_title = dom.map(|d| d.title).unwrap_or(dom_id.as_str());
 
     let cols = Layout::default()
@@ -3156,7 +3156,7 @@ fn render_domain_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState
         };
         lines.push(Line::from(vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(theme.accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
@@ -3309,7 +3309,7 @@ fn render_nixos_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         .border_type(border_kind(theme, true))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ❄ NIXOS MANAGER · ~/nixos-config ",
+            " NIXOS MANAGER · ~/nixos-config ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(Line::from(Span::styled(" Enter: run · Esc: menu ", Style::default().fg(theme.muted))).right_aligned());
@@ -3336,7 +3336,7 @@ fn render_nixos_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         };
         lines.push(Line::from(vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(theme.accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
@@ -3366,9 +3366,9 @@ fn render_nixos_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         .current_gen
         .map(|g| format!("#{g}"))
         .unwrap_or_else(|| "—".to_string());
-    let flake_tag = if app.nixos.has_flake { "flake.nix ✓" } else { "no flake.nix" };
+    let flake_tag = if app.nixos.has_flake { "flake.nix [OK]" } else { "no flake.nix" };
     let git_tag = app.nixos.git_summary.as_deref().unwrap_or("—");
-    let tool_tag = if app.nixos.has_nh { "nh ✓" } else { "nixos-rebuild" };
+    let tool_tag = if app.nixos.has_nh { "nh [OK]" } else { "nixos-rebuild" };
 
     let mut r_lines = vec![
         Line::raw(""),
@@ -3668,7 +3668,7 @@ fn render_home_bento(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
                     Style::default()
                 };
                 Line::from(Span::styled(
-                    format!(" {} [{}] {} {}", if is_sel { "▸" } else { " " }, dom.key, dom.icon, dom.title),
+                    format!(" {} [{}] {} {}", if is_sel { ">" } else { " " }, dom.key, dom.icon, dom.title),
                     style,
                 ))
             })
@@ -3736,7 +3736,7 @@ fn render_services_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
         };
         let mut spans = vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(if is_sel { theme.accent } else { theme.muted }).add_modifier(Modifier::BOLD),
             ),
             Span::styled(format!("{} ", svc.icon), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
@@ -3808,7 +3808,7 @@ fn render_hardware_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
         .borders(Borders::ALL)
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.err))
-        .title(Span::styled(" ⚙ CPU & ENERGÍA ROG ", Style::default().fg(theme.err).add_modifier(Modifier::BOLD)))
+        .title(Span::styled(" CPU & ENERGÍA ROG ", Style::default().fg(theme.err).add_modifier(Modifier::BOLD)))
         .title_top(Line::from(Span::styled(" ←/→/Enter: change · Esc: back ", Style::default().fg(theme.muted))).right_aligned());
     let inner = ctrl_block.inner(cols[0]);
     f.render_widget(ctrl_block, cols[0]);
@@ -3841,7 +3841,7 @@ fn render_hardware_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
         ("CPU Max Frequency", format!("◀ {cpu_freq} ▶"), "←/→ ±0.2 GHz · Enter max (sudo)"),
         ("CPU Boost (Turbo)", format!("◀ {cpu_boost} ▶"), "Enter/←/→ toggle (sudo)"),
         ("CPU Governor", format!("◀ {cpu_gov} ▶"), "performance / powersave (sudo)"),
-        ("CPU Reset Default", "↺ Restore Max+Boost".to_string(), "Enter restores default (sudo)"),
+        ("CPU Reset Default", "[R] Restore Max+Boost".to_string(), "Enter restores default (sudo)"),
     ];
 
     let mut lines = vec![Line::raw("")];
@@ -3857,7 +3857,7 @@ fn render_hardware_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSta
             Style::default()
         };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{label:<22} "), base.add_modifier(Modifier::BOLD)),
             Span::styled(format!("{val:<16} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
             Span::styled(*hint, base.fg(theme.muted)),
@@ -3952,7 +3952,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ⌨ ROG G614 CONTROL (G614PR) ",
+            " ROG G614 CONTROL (G614PR) ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(Line::from(daemon_badge).right_aligned());
@@ -3968,7 +3968,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
     for (t, lbl) in tabs {
         if t == app.rog.tab {
             tab_spans.push(Span::styled(
-                format!(" ▸ {lbl} "),
+                format!(" > {lbl} "),
                 Style::default()
                     .bg(theme.highlight_bg)
                     .fg(theme.primary)
@@ -4049,7 +4049,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
                     Style::default()
                 };
                 lines.push(Line::from(vec![
-                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{label:<17} "), base.add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{val:<26} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
                     Span::styled(*hint, base.fg(theme.muted)),
@@ -4134,7 +4134,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
                 let val_str = format!("{} {:>3}{}", make_bar(ratio, 14), sl.value, sl.unit);
                 let bounds = format!("[{}..{}{}]", sl.min, sl.max, sl.unit);
                 lines.push(Line::from(vec![
-                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{:<18} ", sl.label), base.add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{val_str:<22} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
                     Span::styled(bounds, base.fg(theme.muted)),
@@ -4158,7 +4158,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
                 }
                 let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
                 lines.push(Line::from(vec![
-                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{label:<18} "), base.add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{val:<22} "), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
                     Span::styled(*hint, base.fg(theme.muted)),
@@ -4190,7 +4190,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
             if app.rog.pending_reboot {
                 r_lines.push(Line::raw(""));
                 r_lines.push(Line::from(Span::styled(
-                    "   ⚠ CAMBIO PENDIENTE DE REINICIO (MUX)",
+                    "   [!] CAMBIO PENDIENTE DE REINICIO (MUX)",
                     Style::default().fg(theme.err).add_modifier(Modifier::BOLD),
                 )));
             }
@@ -4225,7 +4225,7 @@ fn render_rog_keyboard_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut Ap
                 }
                 let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
                 lines.push(Line::from(vec![
-                    Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+                    Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
                     Span::styled(format!("Punto {}  {:>3}°C   ", idx + 1, temp), base.add_modifier(Modifier::BOLD)),
                     Span::styled(format!("{} {:>3}%", make_bar(pct as f64 / 100.0, 18), pct), base.fg(theme.primary).add_modifier(Modifier::BOLD)),
                 ]));
@@ -4321,12 +4321,12 @@ fn render_home_media_bar(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSt
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(border_col))
         .title(Span::styled(
-            format!(" ♫ [5] MEDIA PLAYER · {src_tag} "),
+            format!(" [5] MEDIA PLAYER · {src_tag} "),
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
             Line::from(Span::styled(
-                " [5]/Click: open · [p] ⏯ · [ ⏮ · ] ⏭ ",
+                " [5]/Click: open · [p] >|| · [ |< · ] >| ",
                 Style::default().fg(theme.muted),
             ))
             .right_aligned(),
@@ -4355,7 +4355,7 @@ fn render_home_media_bar(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSt
 
     let (icon, st_col) = match app.media.status.as_str() {
         "Playing" => ("▶", theme.ok),
-        "Paused" => ("⏸", theme.warn),
+        "Paused" => ("||", theme.warn),
         _ => ("■", theme.muted),
     };
     let track_line = if is_active {
@@ -4402,20 +4402,20 @@ fn render_home_media_bar(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSt
                 Span::styled(format!(" {} ", format_duration_mmss(p)), Style::default().fg(theme.fg)),
                 Span::styled(bar, Style::default().fg(theme.accent)),
                 Span::styled(format!(" {}   ", format_duration_mmss(d)), Style::default().fg(theme.muted)),
-                Span::styled("[⏮] [⏯] [⏹] [⏭]", Style::default().fg(theme.primary)),
+                Span::styled("[|<] [>||] [[]] [>|]", Style::default().fg(theme.primary)),
             ])
         }
         _ if is_active => Line::from(vec![
-            Span::styled(" ⏮ Prev  ", Style::default().fg(theme.muted)),
+            Span::styled(" |< Prev  ", Style::default().fg(theme.muted)),
             Span::styled(
-                if is_playing { "⏸ Pause" } else { "▶ Play " },
+                if is_playing { "|| Pause" } else { "> Play " },
                 Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
             ),
-            Span::styled("  ⏹ Stop  ⏭ Next", Style::default().fg(theme.muted)),
+            Span::styled("  [] Stop  >| Next", Style::default().fg(theme.muted)),
             Span::styled("   (stream / sin duración reportada)", Style::default().fg(theme.muted)),
         ]),
         _ => Line::from(Span::styled(
-            " ⏮  ⏯  ⏹  ⏭   ·   Compatible con Pear Desktop (API/MPRIS), Zen, Spotify, VLC & mpv",
+            " |<  >||  []  >|   ·   Compatible con Pear Desktop (API/MPRIS), Zen, Spotify, VLC & mpv",
             Style::default().fg(theme.muted),
         )),
     };
@@ -4434,7 +4434,7 @@ fn render_desktop_audio_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.warn))
         .title(Span::styled(
-            " ♪ AUDIO (PIPEWIRE) ",
+            " AUDIO (PIPEWIRE) ",
             Style::default().fg(theme.warn).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -4479,7 +4479,7 @@ fn render_desktop_audio_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         };
         lines.push(Line::from(vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(theme.accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(format!("{label:<20} "), base.add_modifier(Modifier::BOLD)),
@@ -4504,7 +4504,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         .border_type(border_kind(theme, true))
         .border_style(Style::default().fg(theme.accent))
         .title(Span::styled(
-            " ♫ MEDIA PLAYER ",
+            " MEDIA PLAYER ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -4561,7 +4561,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
             Line::from(Span::styled(format!("{pad_left}       ▄▄▄▄▄▄▄▄▄▄       "), Style::default().fg(theme.accent))),
             Line::from(Span::styled(format!("{pad_left}     ▄█▀▀      ▀▀█▄     "), Style::default().fg(theme.accent))),
             Line::from(Span::styled(format!("{pad_left}    █▀   ▄▄▄▄▄▄   ▀█    "), Style::default().fg(theme.primary))),
-            Line::from(Span::styled(format!("{pad_left}   █▌   █▀ ♫  ▀█   ▐█   "), Style::default().fg(theme.primary))),
+            Line::from(Span::styled(format!("{pad_left}   █▌   █▀ == ▀█   ▐█   "), Style::default().fg(theme.primary))),
             Line::from(Span::styled(format!("{pad_left}   █▌   █▄    ▄█   ▐█   "), Style::default().fg(theme.primary))),
             Line::from(Span::styled(format!("{pad_left}    █▄   ▀▀▀▀▀▀   ▄█    "), Style::default().fg(theme.primary))),
             Line::from(Span::styled(format!("{pad_left}     ▀█▄▄      ▄▄█▀     "), Style::default().fg(theme.accent))),
@@ -4578,7 +4578,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
     let is_playing = app.media.status == "Playing";
     let (status_badge, status_col) = match app.media.status.as_str() {
         "Playing" => ("● PLAYING", theme.ok),
-        "Paused" => ("⏸ PAUSED", theme.warn),
+        "Paused" => ("|| PAUSED", theme.warn),
         "Stopped" => ("■ STOPPED", theme.muted),
         _ => ("○ IDLE", theme.muted),
     };
@@ -4645,7 +4645,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         ]),
         Line::raw(""),
         Line::from(vec![
-            Span::styled(" ♫ ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
+            Span::styled(" > ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
             Span::styled(title_str, Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)),
         ]),
         Line::from(vec![
@@ -4661,7 +4661,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         Line::raw(""),
     ];
 
-    let play_label = if is_playing { "⏸  Pause" } else { "▶  Play / Continue" };
+    let play_label = if is_playing { "|| Pause" } else { ">  Play / Continue" };
     let players_count = app.media.available_players.len();
     let switch_val = match &app.preferred_media_bus {
         Some(_) => format!("Pinned ({players_count} MPRIS)"),
@@ -4674,13 +4674,13 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
     };
 
     let controls: [(&str, String, &str); 7] = [
-        ("⏮  Previous Track", "Jump back".into(), "Enter / ["),
+        ("|< Previous Track", "Jump back".into(), "Enter / ["),
         (play_label, app.media.status.clone(), "Enter / [p]"),
-        ("⏹  Stop Playback", "Stop / Pause".into(), "Enter / [s]"),
-        ("⏭  Next Track", "Skip forward".into(), "Enter / ]"),
-        ("⏪/⏩ Seek ±10s", "← -10s  ·  → +10s".into(), "←/→ / Enter +10s"),
-        ("⇄  Switch Player", switch_val, "Tab / ←/→ / Enter"),
-        ("🍐 Open Pear Desktop", "YouTube Music app".into(), pear_hint),
+        ("[] Stop Playback", "Stop / Pause".into(), "Enter / [s]"),
+        (">| Next Track", "Skip forward".into(), "Enter / ]"),
+        ("<</>> Seek ±10s", "← -10s  ·  → +10s".into(), "←/→ / Enter +10s"),
+        ("<> Switch Player", switch_val, "Tab / ←/→ / Enter"),
+        ("Open Pear Desktop", "YouTube Music app".into(), pear_hint),
     ];
 
     let header_rows = lines.len() as u16;
@@ -4697,7 +4697,7 @@ fn render_desktop_media_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut A
         };
         lines.push(Line::from(vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(theme.accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(format!("{label:<22} "), base.add_modifier(Modifier::BOLD)),
@@ -4723,7 +4723,7 @@ fn render_desktop_display_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ▭ PANTALLA & REFRESH RATE ",
+            " PANTALLA & REFRESH RATE ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -4766,7 +4766,7 @@ fn render_desktop_display_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut
         };
         lines.push(Line::from(vec![
             Span::styled(
-                if is_sel { " ▸ " } else { "   " },
+                if is_sel { " > " } else { "   " },
                 base.fg(theme.accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(format!("{label:<20} "), base.add_modifier(Modifier::BOLD)),
@@ -4791,7 +4791,7 @@ fn render_desktop_net_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.accent))
         .title(Span::styled(
-            " ◈ CONECTIVIDAD ",
+            " CONECTIVIDAD ",
             Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -4854,7 +4854,7 @@ fn render_desktop_net_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut App
             Style::default()
         };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{label:<20} "), base.add_modifier(Modifier::BOLD)),
             Span::styled(format!("{val:<36} "), base.fg(theme.primary)),
             Span::styled(hint.as_str(), base.fg(theme.muted)),
@@ -4931,7 +4931,7 @@ fn render_radar_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         };
         let (tag, col) = if p.is_vram { ("VRAM", theme.err) } else { ("RAM ", theme.accent) };
         r_lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{tag}   "), base.fg(col).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<8} ", p.pid), base.fg(theme.muted)),
             Span::styled(format!("{:>6} MiB  ", p.mem_mb), base.add_modifier(Modifier::BOLD)),
@@ -4955,7 +4955,7 @@ fn render_ports_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(theme.primary))
-        .title(Span::styled(" ⊞ LISTENING TCP PORTS (ss) ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(" LISTENING TCP PORTS (ss) ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)));
     let l_inner = left.inner(cols[0]);
     f.render_widget(left, cols[0]);
 
@@ -4978,7 +4978,7 @@ fn render_ports_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(theme.accent))
-        .title(Span::styled(" ◈ TAILSCALE MESH PEERS ", Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)))
+        .title(Span::styled(" TAILSCALE MESH PEERS ", Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)))
         .title_top(Line::from(Span::styled(" r: refresh · Esc: back ", Style::default().fg(theme.muted))).right_aligned());
     let r_inner = right.inner(cols[2]);
     f.render_widget(right, cols[2]);
@@ -5021,7 +5021,7 @@ fn render_systemd_explorer_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mu
     };
 
     let failed_cnt = units.iter().filter(|u| u.is_failed()).count();
-    let title = format!(" ❖ SYSTEMD EXPLORER (failed: {failed_cnt}) ");
+    let title = format!(" SYSTEMD EXPLORER (failed: {failed_cnt}) ");
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
@@ -5052,7 +5052,7 @@ fn render_systemd_explorer_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mu
         let st_col = if u.is_failed() { theme.err } else { theme.ok };
         let scope = if u.user_scope { "user " } else { "sys  " };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{scope}  "), base.fg(theme.muted)),
             Span::styled(format!("{:<8} ", u.active), base.fg(st_col).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<29} ", u.name.chars().take(28).collect::<String>()), base.add_modifier(Modifier::BOLD)),
@@ -5092,7 +5092,7 @@ fn render_disks_usb_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSt
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ⛁ DISCOS & USB (lsblk + udisksctl) ",
+            " DISCOS & USB (lsblk + udisksctl) ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5120,7 +5120,7 @@ fn render_disks_usb_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppSt
         let mp = if d.mountpoint.is_empty() { "(unmounted)" } else { d.mountpoint.as_str() };
         let mp_col = if d.is_mounted() { theme.ok } else { theme.muted };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<12} ", d.name), base.add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<8} ", d.size), base.fg(theme.primary)),
             Span::styled(format!("{:<8} ", fs), base.fg(theme.muted)),
@@ -5142,7 +5142,7 @@ fn render_power_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(theme.err))
         .title(Span::styled(
-            " ⏻ ENERGÍA & SESIÓN ",
+            " ENERGÍA & SESIÓN ",
             Style::default().fg(theme.err).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5163,7 +5163,7 @@ fn render_power_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
         let name_tag = if act.confirm { format!("{} *", act.name) } else { act.name.to_string() };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{} ", act.icon), base.fg(if act.confirm { theme.err } else { theme.ok }).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<24} ", name_tag), base.add_modifier(Modifier::BOLD)),
             Span::styled(act.summary, base.fg(theme.muted)),
@@ -5179,7 +5179,7 @@ fn render_notes_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
         .border_type(BorderType::Double)
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ✎ NOTAS RÁPIDAS · ~/.local/share/cupula/notes.md ",
+            " NOTAS RÁPIDAS · ~/.local/share/cupula/notes.md ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5220,7 +5220,7 @@ fn render_scenes_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ★ ESCENAS (1 TECLA) ",
+            " ESCENAS (1 TECLA) ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5243,7 +5243,7 @@ fn render_scenes_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState
         let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
         let name_tag = if sc.confirm { format!("{} *", sc.name) } else { sc.name.clone() };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{} {:<19} ", sc.icon, name_tag), base.add_modifier(Modifier::BOLD)),
             Span::styled(sc.summary.as_str(), base.fg(theme.muted)),
         ]));
@@ -5258,7 +5258,7 @@ fn render_tools_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         .border_type(border_kind(theme, false))
         .border_style(Style::default().fg(theme.ok))
         .title(Span::styled(
-            " ⚡ HERRAMIENTAS & BACKUPS ",
+            " HERRAMIENTAS & BACKUPS ",
             Style::default().fg(theme.ok).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5284,7 +5284,7 @@ fn render_tools_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         let icon_col = if tool.confirm { theme.err } else { theme.ok };
         let name_tag = if tool.confirm { format!("{} *", tool.name) } else { tool.name.to_string() };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{} ", tool.icon), base.fg(icon_col).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<19} ", name_tag), base.add_modifier(Modifier::BOLD)),
             Span::styled(tool.summary, base.fg(theme.muted)),
@@ -5301,7 +5301,7 @@ fn render_tools_view(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState)
         let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
         let summary = if tool.summary.is_empty() { tool.command.as_str() } else { tool.summary.as_str() };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{} ", tool.icon), base.fg(theme.warn).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{:<19} ", tool.name), base.add_modifier(Modifier::BOLD)),
             Span::styled(summary, base.fg(theme.muted)),
@@ -5329,7 +5329,7 @@ fn render_palette_modal(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) 
         .borders(Borders::ALL)
         .border_type(BorderType::Thick)
         .border_style(Style::default().fg(theme.primary))
-        .title(Span::styled(" ⌘ COMMAND PALETTE (type to filter · Enter run · Esc close) ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(" COMMAND PALETTE (type to filter · Enter run · Esc close) ", Style::default().fg(theme.primary).add_modifier(Modifier::BOLD)));
     let inner = block.inner(popup);
     f.render_widget(block, popup);
 
@@ -5361,7 +5361,7 @@ fn render_palette_modal(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) 
         let is_sel = idx == sel;
         let base = if is_sel { Style::default().bg(theme.highlight_bg) } else { Style::default() };
         lines.push(Line::from(vec![
-            Span::styled(if is_sel { " ▸ " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
+            Span::styled(if is_sel { " > " } else { "   " }, base.fg(theme.accent).add_modifier(Modifier::BOLD)),
             Span::styled(format!("[{:<7}] ", item.category), base.fg(theme.warn).add_modifier(Modifier::BOLD)),
             Span::styled(item.label.as_str(), base),
         ]));
@@ -5381,7 +5381,7 @@ fn render_confirm_modal(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState, 
         .borders(Borders::ALL)
         .border_type(BorderType::Thick)
         .border_style(Style::default().fg(theme.err))
-        .title(Span::styled(" ⚠ CONFIRM ACTION ", Style::default().fg(theme.err).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(" [!] CONFIRM ACTION ", Style::default().fg(theme.err).add_modifier(Modifier::BOLD)));
     let inner = block.inner(popup);
     f.render_widget(block, popup);
 
@@ -5494,7 +5494,7 @@ fn render_oracle_box(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppState,
 
 fn trigger_oracle(app: &mut AppState, src_id: u8, full_quote: bool) {
     let is_witt = src_id == 8;
-    let glyph = if is_witt { "∴" } else { "✝" };
+    let glyph = if is_witt { "::" } else { "+" };
     if app.oracle_source != src_id {
         app.god_words_es.clear();
         app.god_words_en.clear();
@@ -5586,7 +5586,7 @@ fn render_press_keys_for_god_modal(
         .border_type(border_kind(theme, true))
         .border_style(Style::default().fg(theme.primary))
         .title(Span::styled(
-            " ✝ PRESS KEYS FOR GOD ",
+            " + PRESS KEYS FOR GOD ",
             Style::default().fg(theme.primary).add_modifier(Modifier::BOLD),
         ))
         .title_top(
@@ -5637,9 +5637,9 @@ fn render_oracle_modal(f: &mut ratatui::Frame<'_>, area: Rect, app: &mut AppStat
 fn render_footer(f: &mut ratatui::Frame<'_>, area: Rect, app: &AppState) {
     let theme = app.theme();
     let (icon, col) = match app.feedback.kind {
-        FeedbackKind::Ok => ("✓", theme.ok),
-        FeedbackKind::Info => ("ℹ", theme.warn),
-        FeedbackKind::Err => ("✗", theme.err),
+        FeedbackKind::Ok => ("OK", theme.ok),
+        FeedbackKind::Info => ("i", theme.warn),
+        FeedbackKind::Err => ("X", theme.err),
     };
     let status_line = Line::from(Span::styled(
         format!(" {icon} {}", app.feedback.message),

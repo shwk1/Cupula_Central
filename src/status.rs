@@ -17,7 +17,7 @@ impl ServiceState {
     pub fn dot(self) -> &'static str {
         match self {
             ServiceState::Active => "●",
-            ServiceState::Starting => "◐",
+            ServiceState::Starting => "~",
             ServiceState::Stopped => "○",
         }
     }

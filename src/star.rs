@@ -7,7 +7,7 @@ const BRAILLE_BITS: [[u32; 2]; 4] = [
     [0x40, 0x80],
 ];
 
-pub const STAR_MINI_FRAMES: &[char] = &['⚖', '⚔', '⚖', '⚔', '│', '⚔', '⚖', '⚔'];
+pub const STAR_MINI_FRAMES: &[char] = &['|', '/', '-', '\\', '|', '/', '-', '\\'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StarAlert {

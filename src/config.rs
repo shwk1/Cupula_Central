@@ -84,7 +84,7 @@ fn default_section() -> String {
 }
 
 fn default_icon() -> String {
-    "◆".to_string()
+    "*".to_string()
 }
 
 fn default_kind() -> String {
@@ -92,11 +92,11 @@ fn default_kind() -> String {
 }
 
 fn default_tool_icon() -> String {
-    "⚡".to_string()
+    "!".to_string()
 }
 
 fn default_scene_icon() -> String {
-    "★".to_string()
+    "*".to_string()
 }
 
 fn default_true() -> bool {
@@ -145,7 +145,7 @@ pub fn sample_config_toml() -> &'static str {
 # id = "my-api"
 # name = "My API"
 # section = "dsh"
-# icon = "◆"
+# icon = "*"
 # kind = "systemd_user" # "daemon" | "systemd_user" | "systemd_system"
 # unit_or_bin = "my-api.service"
 # port = 9000
@@ -157,7 +157,7 @@ pub fn sample_config_toml() -> &'static str {
 # [[extra_tools]]
 # id = "nix-gc"
 # name = "Nix GC"
-# icon = "♻"
+# icon = "~"
 # command = "nix-collect-garbage -d"
 # summary = "Free old Nix generations"
 # note = "Runs garbage collection interactively"
@@ -168,7 +168,7 @@ pub fn sample_config_toml() -> &'static str {
 # [[scenes]]
 # id = "stream"
 # name = "Modo Stream"
-# icon = "◉"
+# icon = "+"
 # summary = "Performance + GPU Recorder, stop heavy LLMs"
 # confirm = true
 # stop_services = ["gemma", "qwen", "comfyui"]

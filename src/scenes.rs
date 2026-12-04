@@ -23,7 +23,7 @@ pub fn default_scenes() -> Vec<SceneDef> {
         SceneDef {
             id: "gaming".to_string(),
             name: "Modo Gaming".to_string(),
-            icon: "🎮".to_string(),
+            icon: "*".to_string(),
             summary: "Stop AI + Free VRAM + Performance + GPU Rec.".to_string(),
             confirm: true,
             stop_services: vec![
@@ -40,7 +40,7 @@ pub fn default_scenes() -> Vec<SceneDef> {
         SceneDef {
             id: "ai-dev".to_string(),
             name: "Modo IA / Dev".to_string(),
-            icon: "✦".to_string(),
+            icon: "+".to_string(),
             summary: "Balanced + Start Gemma 4 & DSH (main)".to_string(),
             confirm: false,
             stop_services: vec![],
@@ -52,7 +52,7 @@ pub fn default_scenes() -> Vec<SceneDef> {
         SceneDef {
             id: "quiet".to_string(),
             name: "Modo Silencio".to_string(),
-            icon: "🌙".to_string(),
+            icon: "-".to_string(),
             summary: "Stop AI & GPU Rec. + Quiet + Brightness 40%".to_string(),
             confirm: true,
             stop_services: vec![
@@ -183,7 +183,7 @@ mod tests {
         cfg.scenes.push(SceneConfig {
             id: "gaming".to_string(),
             name: "Gaming Pro".to_string(),
-            icon: "★".to_string(),
+            icon: "*".to_string(),
             summary: "Override".to_string(),
             confirm: false,
             stop_services: vec![],
