@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- TempleOS VGA Cyan badge with classic double golden border -->
+  <rect x="4" y="4" width="120" height="120" rx="18" fill="#00AAAA" stroke="#0000AA" stroke-width="4"/>
+  <rect x="11" y="11" width="106" height="106" rx="12" fill="none" stroke="#FFFF55" stroke-width="2.5"/>
+  <rect x="16" y="16" width="96" height="96" rx="8" fill="none" stroke="#FFFF55" stroke-width="1.5" opacity="0.9"/>
+
+  <!-- Scales of Justice: chains (behind blade/pans) -->
+  <g stroke="#0000AA" stroke-width="2.4" stroke-linecap="round" fill="none">
+    <line x1="33" y1="48" x2="22" y2="75"/>
+    <line x1="33" y1="48" x2="44" y2="75"/>
+    <line x1="95" y1="48" x2="84" y2="75"/>
+    <line x1="95" y1="48" x2="106" y2="75"/>
+  </g>
+  <g stroke="#55FFFF" stroke-width="1.2" stroke-linecap="round" fill="none">
+    <line x1="33" y1="48" x2="22" y2="75"/>
+    <line x1="33" y1="48" x2="44" y2="75"/>
+    <line x1="95" y1="48" x2="84" y2="75"/>
+    <line x1="95" y1="48" x2="106" y2="75"/>
+  </g>
+
+  <!-- Diagonal Silver Sword (bottom-left to top-right) -->
+  <!-- Grip / Pommel -->
+  <polygon points="27,108 33,112 48,89 42,85" fill="#E6F4F4" stroke="#0000AA" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Blade (two-tone bevel: bright white left edge + cool silver right edge) -->
+  <polygon points="44,85 52,90 98,27 101,17 91,22" fill="#FFFFFF" stroke="#0000AA" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="48,87.5 52,90 98,27 101,17" fill="#C4DFDF"/>
+  <line x1="48" y1="87.5" x2="100" y2="18.5" stroke="#0000AA" stroke-width="1" opacity="0.45"/>
+
+  <!-- Golden Crossguard with upturned horns -->
+  <polygon points="31,74 37,70 43,78 53,85 62,84 65,90 54,96 34,82" fill="#FFFF55" stroke="#0000AA" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Scales of Justice: Golden triangular beam -->
+  <polygon points="64,33 30,48 98,48" fill="#FFFF55" stroke="#0000AA" stroke-width="2.4" stroke-linejoin="round"/>
+
+  <!-- Left & Right Golden Scale Pans -->
+  <path d="M 20 75 L 46 75 C 44 83, 22 83, 20 75 Z" fill="#FFFF55" stroke="#0000AA" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 82 75 L 108 75 C 106 83, 84 83, 82 75 Z" fill="#FFFF55" stroke="#0000AA" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>
