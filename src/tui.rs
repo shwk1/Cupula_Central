@@ -585,25 +585,32 @@ fn run_suspended_command(
 
     let styled = !banner.is_empty();
     if styled {
-        // TempleOS VGA royal-blue canvas (#0000AA) + gold double-border header (#FFFF55)
+        // TempleOS VGA cyan canvas (#00AAAA) + full-width centered gold double-border header (#FFFF55)
         let w = crossterm::terminal::size()
             .map(|(cols, _)| cols as usize)
             .unwrap_or(84)
-            .clamp(52, 120);
+            .max(40);
         let inner_w = w.saturating_sub(2);
         let border = "═".repeat(inner_w);
-        let title = "  ✦  CÚPULA CENTRAL · SYSTEM EXECUTION";
-        let title_pad = inner_w.saturating_sub(title.chars().count());
-        let sub = format!("  ▸ {banner}");
+        let title = "✦  CÚPULA CENTRAL · SYSTEM EXECUTION  ✦";
+        let title_trimmed: String = title.chars().take(inner_w).collect();
+        let title_pad = inner_w.saturating_sub(title_trimmed.chars().count());
+        let title_l = title_pad / 2;
+        let title_r = title_pad - title_l;
+
+        let sub = format!("▸ {banner}");
         let sub_trimmed: String = sub.chars().take(inner_w).collect();
         let sub_pad = inner_w.saturating_sub(sub_trimmed.chars().count());
+        let sub_l = sub_pad / 2;
+        let sub_r = sub_pad - sub_l;
 
         print!("\x1b[48;2;0;170;170m\x1b[38;2;255;255;255m\x1b[2J\x1b[H");
         println!("\x1b[1;38;2;255;255;85m╔{border}╗");
-        println!("║{title}{}║", " ".repeat(title_pad));
+        println!("║{}{title_trimmed}{}║", " ".repeat(title_l), " ".repeat(title_r));
         println!(
-            "║\x1b[38;2;85;255;255m{sub_trimmed}{}\x1b[38;2;255;255;85m║",
-            " ".repeat(sub_pad)
+            "║\x1b[38;2;85;255;255m{}{sub_trimmed}{}\x1b[38;2;255;255;85m║",
+            " ".repeat(sub_l),
+            " ".repeat(sub_r)
         );
         println!("╚{border}╝\x1b[0m\x1b[48;2;0;170;170m\x1b[38;2;255;255;255m\n");
         let _ = io::stdout().flush();
