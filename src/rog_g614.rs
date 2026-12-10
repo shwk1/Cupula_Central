@@ -434,7 +434,8 @@ pub fn save_presets(slots: &[Option<RgbPreset>; 3], path: &Path) -> std::io::Res
 
 pub fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
     let s = hex.trim().trim_start_matches('#');
-    if s.len() != 6 {
+    // Byte slicing below panics on non-ASCII input; from_str_radix also accepts a leading '+'.
+    if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let r = u8::from_str_radix(&s[0..2], 16).ok()?;
@@ -492,6 +493,8 @@ mod tests {
         assert_eq!(parse_daemon_response("ERR Comando vacío"), Err("Comando vacío".into()));
         assert_eq!(parse_hex_rgb("#00ffcc"), Some([0x00, 0xff, 0xcc]));
         assert_eq!(parse_hex_rgb("bad"), None);
+        assert_eq!(parse_hex_rgb("aé€"), None); // 1+2+3 = 6 bytes, &s[0..2] splits 'é': used to panic
+        assert_eq!(parse_hex_rgb("+f+f+f"), None);
 
         let st = RogControlState::new();
         assert!(st.aura_cmd().starts_with("aura color "));

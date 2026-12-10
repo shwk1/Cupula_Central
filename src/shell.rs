@@ -2,6 +2,8 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -28,6 +30,7 @@ pub enum ShellEvent {
 pub struct RunningCommand {
     pub pid: u32,
     rx: Receiver<ShellEvent>,
+    reaped: Arc<AtomicBool>,
 }
 
 unsafe extern "C" {
@@ -59,6 +62,8 @@ impl RunningCommand {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let (tx, rx) = mpsc::channel::<ShellEvent>();
+        let reaped = Arc::new(AtomicBool::new(false));
+        let reaped_flag = Arc::clone(&reaped);
 
         thread::spawn(move || {
             let tx_err = tx.clone();
@@ -103,10 +108,11 @@ impl RunningCommand {
                 .ok()
                 .and_then(|s| s.code())
                 .unwrap_or(-1);
+            reaped_flag.store(true, Ordering::SeqCst);
             let _ = tx.send(ShellEvent::Finished { code });
         });
 
-        Ok(Self { pid, rx })
+        Ok(Self { pid, rx, reaped })
     }
 
     pub fn try_recv(&self) -> Option<ShellEvent> {
@@ -114,6 +120,10 @@ impl RunningCommand {
     }
 
     pub fn cancel(&self) {
+        // Once reaped, the PID/PGID may belong to an unrelated process group.
+        if self.reaped.load(Ordering::SeqCst) {
+            return;
+        }
         let pg = format!("-{}", self.pid);
         let _ = Command::new("kill").args(["-TERM", "--", &pg]).status();
     }
@@ -175,5 +185,20 @@ mod tests {
         assert_eq!(resolve_cd_target(cwd, "/tmp", home), PathBuf::from("/tmp"));
         assert_eq!(format_short_cwd(cwd, home), "~/Documents");
         assert_eq!(format_short_cwd(home, home), "~");
+    }
+
+    #[test]
+    fn marks_reaped_after_finish_so_drop_skips_kill() {
+        let cmd = RunningCommand::spawn("exit 3", Path::new("/")).expect("spawn");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Some(ShellEvent::Finished { code }) = cmd.try_recv() {
+                assert_eq!(code, 3);
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "command never finished");
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(cmd.reaped.load(Ordering::SeqCst));
     }
 }
