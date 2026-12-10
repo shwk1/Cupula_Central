@@ -1,6 +1,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::catalog::{AI_STOP_ALL_IDS, ServiceDef, ServiceKind, ToolAction, bin_dir, get_service, home_dir, state_dir};
@@ -244,6 +245,15 @@ pub fn stop_all_ai(run_interactive: InteractiveRunner<'_>) -> ActionFeedback {
     }
 }
 
+fn hcc_command() -> String {
+    let hcc = bin_dir().join("hcc");
+    if hcc.exists() {
+        hcc.to_string_lossy().into_owned()
+    } else {
+        "hcc".to_string()
+    }
+}
+
 pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>) -> ActionFeedback {
     match tool.id {
         "stop-ai" => stop_all_ai(run_interactive),
@@ -287,15 +297,10 @@ pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>
             }
         }
         "holyc-temple" => {
-            let hcc = bin_dir().join("hcc");
-            let hcc_cmd = if hcc.exists() {
-                hcc.to_string_lossy().into_owned()
-            } else {
-                "hcc".to_string()
-            };
+            let hcc_cmd = hcc_command();
             let candidates = [
                 home_dir().join("Documents/Cupula_Central/holyc/cupula_temple.HC"),
-                std::path::PathBuf::from("holyc/cupula_temple.HC"),
+                PathBuf::from("holyc/cupula_temple.HC"),
             ];
             let Some(script) = candidates.into_iter().find(|p| p.exists()) else {
                 return ActionFeedback::err("Not found: holyc/cupula_temple.HC");
@@ -314,13 +319,15 @@ pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>
         }
         "rog-tui" => {
             let fallback = home_dir().join("Documents/rog-strix-g16-control/target/release/rog-tui");
-            let cmd = if std::process::Command::new("rog-tui")
+            // stdin null: if --version is unsupported the probe must not grab the TUI's terminal.
+            let cmd = if Command::new("rog-tui")
                 .arg("--version")
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
                 .status()
                 .is_ok()
-                || std::path::Path::new("/run/current-system/sw/bin/rog-tui").exists()
+                || Path::new("/run/current-system/sw/bin/rog-tui").exists()
             {
                 "rog-tui".to_string()
             } else if fallback.exists() {
@@ -336,12 +343,7 @@ pub fn run_tool_action(tool: &ToolAction, run_interactive: InteractiveRunner<'_>
             }
         }
         "holyc-repl" => {
-            let hcc = bin_dir().join("hcc");
-            let hcc_cmd = if hcc.exists() {
-                hcc.to_string_lossy().into_owned()
-            } else {
-                "hcc".to_string()
-            };
+            let hcc_cmd = hcc_command();
             let rc = run_interactive(
                 &[&hcc_cmd, "-repl"],
                 false,
